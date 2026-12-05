@@ -19,16 +19,25 @@
         "minWidth": 900,
         "minHeight": 560,
         "resizable": true,
-        "fullscreen": false
+        "fullscreen": false,
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required"
       }
     ],
     "security": {
-      "csp": null
+      "csp": null,
+      "assetProtocol": {
+        "enable": true,
+        "scope": [
+          "**"
+        ]
+      }
     }
   },
   "bundle": {
     "active": true,
-    "resources": ["bibles/kjv.sqlite"],
+    "resources": [
+      "bibles/kjv.sqlite"
+    ],
     "targets": "all",
     "icon": [
       "icons/32x32.png",

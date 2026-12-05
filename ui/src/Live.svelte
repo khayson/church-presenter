@@ -2,13 +2,15 @@
   import { invoke } from '@tauri-apps/api/core'
   import { listen } from '@tauri-apps/api/event'
   import Screen from './Screen.svelte'
-  import type { Live } from './types'
+  import type { Output } from './types'
 
-  let live: Live | null = $state.raw(null)
+  let out: Output | null = $state.raw(null)
 
-  invoke<Live | null>('get_live').then((v) => (live = v))
-  listen<Live | null>('live', (e) => (live = e.payload))
+  invoke<Output>('get_output').then((v) => (out = v))
+  listen<Output>('output', (e) => (out = e.payload))
 </script>
 
 <!-- No hint: the congregation sees plain black when nothing is live. -->
-<main class="live"><Screen slide={live?.slide ?? null} /></main>
+<main class="live">
+  <Screen slide={out?.slide ?? null} black={out?.black} logo={out?.logo} alert={out?.alert} video="sound" />
+</main>

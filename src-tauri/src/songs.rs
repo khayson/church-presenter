@@ -1,0 +1,104 @@
+//! The church's song library: one SQLite file in the app's data folder, so it survives updates and can be backed up.
+
+use rusqlite::{params, Connection};
+use serde::{Deserialize, Serialize};
+use std::path::Path;
+
+/// Lyrics are plain text: a blank line starts a new slide, and a first line such as "Chorus" or "[Verse 2]" labels it.
+/// Splitting into slides happens in the UI (songItem in ui/src/types.ts).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Song {
+    pub id: i64, // 0 = not saved yet
+    pub title: String,
+    pub lyrics: String,
+}
+
+pub struct Songs {
+    conn: Connection,
+}
+
+impl Songs {
+    /// Opens the library, creating the file and table the first time.
+    pub fn open(path: &Path) -> rusqlite::Result<Songs> {
+        let conn = Connection::open(path)?;
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS songs (id INTEGER PRIMARY KEY, title TEXT NOT NULL, lyrics TEXT NOT NULL)",
+        )?;
+        Ok(Songs { conn })
+    }
+
+    /// Songs whose title or lyrics contain the query (all songs when it is empty), by title.
+    pub fn list(&self, query: &str) -> rusqlite::Result<Vec<Song>> {
+        let pattern = format!("%{}%", query.trim());
+        let mut stmt = self.conn.prepare(
+            "SELECT id, title, lyrics FROM songs WHERE title LIKE ?1 OR lyrics LIKE ?1 ORDER BY title COLLATE NOCASE LIMIT 1000",
+        )?;
+        // query_map runs the statement and turns each row into a Song; collect gathers them, stopping at the first error.
+        let rows = stmt.query_map([pattern], |r| Ok(Song { id: r.get(0)?, title: r.get(1)?, lyrics: r.get(2)? }))?;
+        rows.collect()
+    }
+
+    /// Inserts a new song (id 0) or updates an existing one, and returns its id.
+    pub fn save(&self, song: &Song) -> rusqlite::Result<i64> {
+        if song.id == 0 {
+            self.conn.execute("INSERT INTO songs (title, lyrics) VALUES (?1, ?2)", params![song.title, song.lyrics])?;
+            Ok(self.conn.last_insert_rowid())
+        } else {
+            self.conn.execute("UPDATE songs SET title = ?1, lyrics = ?2 WHERE id = ?3", params![song.title, song.lyrics, song.id])?;
+            Ok(song.id)
+        }
+    }
+
+    pub fn delete(&self, id: i64) -> rusqlite::Result<()> {
+        self.conn.execute("DELETE FROM songs WHERE id = ?1", [id])?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn library() -> Songs {
+        Songs::open(Path::new(":memory:")).unwrap()
+    }
+
+    fn song(title: &str, lyrics: &str) -> Song {
+        Song { id: 0, title: title.into(), lyrics: lyrics.into() }
+    }
+
+    #[test]
+    fn save_list_update_delete() {
+        let songs = library();
+        let id = songs.save(&song("Amazing Grace", "Amazing grace, how sweet the sound")).unwrap();
+        songs.save(&song("Agnus Dei", "Alleluia")).unwrap();
+
+        // Sorted by title, and found by title or by words in the lyrics, ignoring case.
+        let titles: Vec<String> = songs.list("").unwrap().into_iter().map(|s| s.title).collect();
+        assert_eq!(titles, ["Agnus Dei", "Amazing Grace"]);
+        assert_eq!(songs.list("SWEET").unwrap()[0].id, id);
+        assert!(songs.list("nothing like this").unwrap().is_empty());
+
+        songs.save(&Song { id, title: "Amazing Grace".into(), lyrics: "Was blind but now I see".into() }).unwrap();
+        assert_eq!(songs.list("blind").unwrap().len(), 1);
+        assert_eq!(songs.list("").unwrap().len(), 2, "update must not add a row");
+
+        songs.delete(id).unwrap();
+        assert_eq!(songs.list("").unwrap().len(), 1);
+    }
+
+    #[test]
+    fn keeps_twi_letters() {
+        let songs = library();
+        songs.save(&song("Ɔsoro Hene", "Yɛda wo ase")).unwrap();
+        assert_eq!(songs.list("Yɛda").unwrap()[0].title, "Ɔsoro Hene");
+    }
+
+    #[test]
+    fn library_survives_reopening() {
+        let path = std::env::temp_dir().join(format!("songs-test-{}.sqlite", std::process::id()));
+        Songs::open(&path).unwrap().save(&song("Blessed Assurance", "Jesus is mine")).unwrap();
+        assert_eq!(Songs::open(&path).unwrap().list("").unwrap().len(), 1);
+        std::fs::remove_file(&path).unwrap();
+    }
+}

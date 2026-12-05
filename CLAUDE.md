@@ -15,13 +15,13 @@ The team is new to Rust: keep Rust simple and readable, no clever generics or ma
 - Reference parser handles English and Twi book names ("John 3:16", "Yohane 3:16")
 - Fonts must support ɛ and ɔ (Twi): use Noto Sans
 - Three output windows driven by one shared "live state": Live (projector), Stage (preacher/singers), Stream (lower-third for broadcast)
-- Operator window: Library (tabs: Scripture, Songs, Text, Media) → Preview → Live, with a Schedule for the service order. Not Bible-centred: everything is an Item made of Slides (ui/src/types.ts); live state is a generic Slide
+- Operator window: Library (tabs: Scripture, Songs, Text, Media) → Preview → Live, with a Schedule for the service order. Sections are resizable (Splitter.svelte). Projector controls: Alert, Logo, Black, Clear, Outputs on/off. Not Bible-centred: everything is an Item made of Slides (ui/src/types.ts); the live state is one `Output` (slide, next, black, logo, alert)
 
 ## Phases
 1. Bible engine + operator UI + Live/Stage outputs  ← current
 2. Whisper verse detection (operator approves before going live)
 3. GStreamer streaming engine: cameras + Stream output → NVENC → RTMP
-4. Songs, media, phone remote, Twi speech recognition
+4. Phone remote, Twi speech recognition (songs and media libraries are already in, built early on request)
 
 ## Rules
 - Every feature must be usable in a real service before the next phase starts

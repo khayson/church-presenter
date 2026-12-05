@@ -3,9 +3,12 @@
   "identifier": "default",
   "description": "enables the default permissions",
   "windows": [
-    "main", "live", "stage"
+    "main",
+    "live",
+    "stage"
   ],
   "permissions": [
-    "core:default"
+    "core:default",
+    "dialog:default"
   ]
 }
