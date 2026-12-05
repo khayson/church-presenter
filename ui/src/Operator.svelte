@@ -1,5 +1,6 @@
 <script lang="ts">
   import { invoke } from '@tauri-apps/api/core'
+  import Icon, { type IconName } from './Icon.svelte'
   import Screen from './Screen.svelte'
   import ScriptureTab from './ScriptureTab.svelte'
   import TextTab from './TextTab.svelte'
@@ -14,7 +15,7 @@
   let tab: 'scripture' | 'text' = $state('scripture')
   let dragFrom = -1
 
-  const icons = { scripture: '✝', text: '✎' }
+  const kindIcon: Record<Item['kind'], IconName> = { scripture: 'scripture', text: 'text' }
 
   function show(item: Item, at: number) {
     preview = item
@@ -61,9 +62,21 @@
   }
 
   function move(from: number, to: number) {
+    if (from < 0 || to < 0 || to >= schedule.length || from === to) return
     const s = [...schedule]
     s.splice(to, 0, s.splice(from, 1)[0])
     schedule = s
+  }
+
+  // Keyboard alternative to dragging: Alt+↑/↓ moves the focused schedule row.
+  function rowKey(e: KeyboardEvent, i: number) {
+    if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return
+    e.preventDefault()
+    e.stopPropagation() // keeps the window handler from also stepping the live slide
+    const to = i + (e.key === 'ArrowUp' ? -1 : 1)
+    move(i, to)
+    // The row is re-created at its new place, so put focus back on it.
+    requestAnimationFrame(() => document.querySelectorAll<HTMLElement>('.sched .pick')[to]?.focus())
   }
 
   // Keeps the active slide scrolled into view as Live steps through a long passage.
@@ -71,12 +84,15 @@
     if (active) node.scrollIntoView({ block: 'nearest' })
   }
 
-  // Ctrl+Enter = Go Live · Esc = clear · ↑↓ / PageUp PageDown = previous/next live slide.
+  const label = (caption: string, i: number) => caption || `Slide ${i + 1}`
+
+  // Ctrl+Enter = Go live, Esc = clear, ↑↓ / Page Up, Page Down = previous/next live slide.
   // Inside a text box, arrows and Ctrl+Enter keep their normal job; Esc still clears.
   function onkeydown(e: KeyboardEvent) {
     const typing = (e.target as HTMLElement).tagName === 'TEXTAREA'
     if (e.key === 'Enter' && e.ctrlKey && !typing) goLive()
     else if (e.key === 'Escape') clear()
+    else if (e.altKey) return
     else if (!typing && live && (e.key === 'ArrowDown' || e.key === 'PageDown')) step(1)
     else if (!typing && live && (e.key === 'ArrowUp' || e.key === 'PageUp')) step(-1)
     else return
@@ -86,76 +102,102 @@
 
 <svelte:window {onkeydown} />
 
-{#snippet slides(item: Item | null, at: number, pick: (i: number) => void, golive: (i: number) => void)}
-  <ol class="slides">
-    {#each item?.slides ?? [] as s, i}
-      <li><button class:active={i === at} {@attach follow(i === at)} onclick={() => pick(i)} ondblclick={() => golive(i)}>
-        <span class="num">{i + 1}</span><span class="snip">{s.text}</span>{#if s.caption}<span class="cap">{s.caption}</span>{/if}
-      </button></li>
-    {/each}
-  </ol>
+<!-- Every slide of the item as a readable card, so the operator can read ahead. -->
+{#snippet cards(item: Item | null, at: number, pick: (i: number) => void, golive: (i: number) => void, hint: string)}
+  {#if item}
+    <ol class="cards">
+      {#each item.slides as s, i}
+        <li><button class="card" class:active={i === at} aria-current={i === at} {@attach follow(i === at)}
+                    onclick={() => pick(i)} ondblclick={() => golive(i)}>
+          <span class="label"><span class="n">{i + 1}</span>{label(s.caption, i)}</span>
+          <span class="body">{s.text}</span>
+        </button></li>
+      {/each}
+    </ol>
+  {:else}
+    <p class="blank">{hint}</p>
+  {/if}
 {/snippet}
 
 <main class="operator">
   <header class="toolbar">
-    <span class="brand">✝ Church Presenter</span>
-    <span class="status" class:on={live}>{live ? `● LIVE · ${live.title}` : '○ Projector blank'}</span>
-    <button class="clear" disabled={!live} onclick={clear} title="Blank the projector (Esc)">■ Clear screen</button>
+    <span class="brand">Church Presenter</span>
+    <span class="status" class:on={live} role="status">
+      {#if live}<span class="dot"></span>Live: {live.title}{:else}Screen clear{/if}
+    </span>
+    <button class="clear" disabled={!live} onclick={clear}>
+      <Icon name="clear" />Clear screen<kbd>Esc</kbd>
+    </button>
   </header>
 
-  <section class="schedule panel" aria-label="Schedule">
-    <h2>Schedule</h2>
+  <section class="schedule panel" aria-labelledby="sched-h">
+    <header class="head"><h2 id="sched-h">Schedule</h2><span class="muted num">{schedule.length || ''}</span></header>
     <ol class="list">
       {#each schedule as item, i (item)}
-        <li class="sched" draggable="true" ondragstart={() => (dragFrom = i)} ondragover={(e) => e.preventDefault()}
-            ondrop={() => move(dragFrom, i)}>
-          <button class:active={item === preview} class:onair={item === live}
-                  onclick={() => show(item, 0)} ondblclick={() => goLive(item, 0)}>
-            <span class="kind">{icons[item.kind]}</span><span class="title">{item.title}</span>
+        <li class="sched" class:active={item === preview} class:onair={item === live} draggable="true"
+            ondragstart={() => (dragFrom = i)} ondragover={(e) => e.preventDefault()} ondrop={() => move(dragFrom, i)}>
+          <button class="pick" onclick={() => show(item, 0)} ondblclick={() => goLive(item, 0)} onkeydown={(e) => rowKey(e, i)}
+                  title="Click to preview, double-click to go live, Alt+↑/↓ to move">
+            <span class="num n">{i + 1}</span>
+            <Icon name={kindIcon[item.kind]} />
+            <span class="title">{item.title}</span>
+            <span class="muted num">{item.slides.length}</span>
           </button>
-          <button class="x" onclick={() => (schedule = schedule.filter((s) => s !== item))} aria-label="Remove {item.title}">×</button>
+          <button class="icon-btn" onclick={() => (schedule = schedule.filter((s) => s !== item))} aria-label="Remove {item.title}">
+            <Icon name="x" size={16} />
+          </button>
         </li>
       {:else}
-        <li class="empty">Pick something in the library, then press <b>+ Schedule</b> to build the service order. Drag to reorder.</li>
+        <li class="blank">Nothing scheduled yet. Preview something from the library, then press Add to schedule.</li>
       {/each}
     </ol>
   </section>
 
-  <section class="panel monitor" aria-label="Preview">
-    <h2>Preview <span class="item-title">{preview?.title ?? ''}</span></h2>
-    {@render slides(preview, previewAt, (i) => (previewAt = i), (i) => goLive(preview, i))}
-    <Screen slide={preview?.slides[previewAt] ?? null} hint="Pick something to preview" />
-    <div class="actions">
-      <button disabled={!preview || schedule.includes(preview)} onclick={addToSchedule}>+ Schedule</button>
-      <button class="go" disabled={!preview} onclick={() => goLive()} title="Go Live (Ctrl+Enter)">Go Live ▶</button>
-    </div>
+  <section class="panel monitor preview" class:tally={preview} aria-labelledby="prev-h">
+    <header class="head">
+      <h2 id="prev-h" class="tag">Preview</h2>
+      <span class="item-title">{preview?.title ?? ''}</span>
+    </header>
+    {@render cards(preview, previewAt, (i) => (previewAt = i), (i) => goLive(preview, i), 'Pick something in the library or schedule to preview it here.')}
+    <footer class="deck">
+      <Screen slide={preview?.slides[previewAt] ?? null} />
+      <div class="controls">
+        <span class="muted num">{preview ? `Slide ${previewAt + 1} of ${preview.slides.length}` : ''}</span>
+        <div class="buttons">
+          <button disabled={!preview || schedule.includes(preview)} onclick={addToSchedule} aria-label="Add to schedule"><Icon name="plus" />Schedule</button>
+          <button class="go" disabled={!preview} onclick={() => goLive()}><Icon name="play" />Go live<kbd>Ctrl+Enter</kbd></button>
+        </div>
+      </div>
+    </footer>
   </section>
 
-  <section class="panel monitor" class:on={live} aria-label="Live">
-    <h2 class="livehead">Live <span class="item-title">{live?.title ?? ''}</span></h2>
-    {@render slides(live, liveAt, (i) => { liveAt = i; send() }, (i) => { liveAt = i; send() })}
-    <Screen slide={live?.slides[liveAt] ?? null} hint="Nothing on the projector" />
-    <div class="actions">
-      <button disabled={!live} onclick={() => step(-1)} title="Previous slide (↑)">◀ Prev</button>
-      <button disabled={!live} onclick={() => step(1)} title="Next slide (↓)">Next ▶</button>
-    </div>
+  <section class="panel monitor onair" class:tally={live} aria-labelledby="live-h">
+    <header class="head">
+      <h2 id="live-h" class="tag">Live</h2>
+      <span class="item-title">{live?.title ?? ''}</span>
+    </header>
+    {@render cards(live, liveAt, (i) => { liveAt = i; send() }, (i) => { liveAt = i; send() }, 'Nothing on the screen. Go live from Preview when you are ready.')}
+    <footer class="deck">
+      <Screen slide={live?.slides[liveAt] ?? null} />
+      <div class="controls">
+        <span class="muted num">{live ? `Slide ${liveAt + 1} of ${live.slides.length}` : ''}</span>
+        <div class="buttons">
+          <button disabled={!live} onclick={() => step(-1)}><Icon name="prev" />Previous<kbd>↑</kbd></button>
+          <button disabled={!live} onclick={() => step(1)}>Next<Icon name="next" /><kbd>↓</kbd></button>
+        </div>
+      </div>
+    </footer>
   </section>
 
   <section class="library panel" aria-label="Library">
     <div class="tabs" role="tablist">
-      <button role="tab" aria-selected={tab === 'scripture'} onclick={() => (tab = 'scripture')}>✝ Scripture</button>
-      <button role="tab" aria-selected={false} disabled title="Coming in phase 4">♪ Songs</button>
-      <button role="tab" aria-selected={tab === 'text'} onclick={() => (tab = 'text')}>✎ Text & Announcements</button>
-      <button role="tab" aria-selected={false} disabled title="Coming in phase 4">▣ Media</button>
+      <button role="tab" aria-selected={tab === 'scripture'} onclick={() => (tab = 'scripture')}><Icon name="scripture" />Scripture</button>
+      <button role="tab" aria-selected={false} disabled title="Coming in phase 4"><Icon name="song" />Songs</button>
+      <button role="tab" aria-selected={tab === 'text'} onclick={() => (tab = 'text')}><Icon name="text" />Text and announcements</button>
+      <button role="tab" aria-selected={false} disabled title="Coming in phase 4"><Icon name="media" />Media</button>
     </div>
     <!-- Hidden instead of removed so each tab keeps its search and typed text. -->
     <div class="pane" hidden={tab !== 'scripture'}><ScriptureTab onshow={show} onlive={goLive} /></div>
     <div class="pane" hidden={tab !== 'text'}><TextTab onshow={show} /></div>
   </section>
-
-  <footer class="keys">
-    <span><kbd>Enter</kbd> search</span><span><kbd>Ctrl</kbd>+<kbd>Enter</kbd> go live</span>
-    <span><kbd>↑</kbd><kbd>↓</kbd> previous / next slide</span><span><kbd>Esc</kbd> clear screen</span>
-    <span>Double-click anything to send it live</span>
-  </footer>
 </main>

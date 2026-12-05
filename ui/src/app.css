@@ -3,29 +3,34 @@
   font-family: 'Noto Sans';
   src: url('./fonts/NotoSans-Regular.ttf') format('truetype');
 }
+/* Colours are named in docs/design.md. Tally red and green are the only strong colours on the desk. */
 :root {
-  font-family: 'Noto Sans', sans-serif;
-  font-size: 17px;
-  color: #ececf1;
-  background: #121216;
-  --panel: #1c1c22;
-  --line: #2c2c35;
-  --muted: #9a9aa8;
-  --accent: #4c7dff;
-  --live: #e0393e;
+  --ground: #1A1C21; --surface: #22252B; --raised: #2B2F36; --line: #363B44;
+  --text: #E8EAED; --muted: #9AA1AC; --red: #E5484D; --green: #46A758; --focus: #5B8DEF;
+  font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  font-size: 16px;
+  color: var(--text);
+  background: var(--ground);
 }
 * { box-sizing: border-box; }
 body { margin: 0; overflow: hidden; }
 button, input, textarea { font: inherit; color: inherit; }
-button { min-height: 2.6rem; padding: .5rem 1.1rem; background: #2a2a33; border: 1px solid #3a3a45; border-radius: 8px; cursor: pointer; }
-button:hover:not(:disabled) { background: #353541; }
-button:disabled { opacity: .35; cursor: default; }
-button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 40px; padding: 0 16px; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; cursor: pointer;
+}
+button:hover:not(:disabled) { border-color: #4A505B; background: #323741; }
+button:disabled { opacity: .4; cursor: default; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.icon { flex-shrink: 0; }
+.muted { color: var(--muted); }
+.num { font-variant-numeric: tabular-nums; }
+kbd { font: inherit; font-size: 12px; color: var(--muted); padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px; }
 
 /* Shared projector renderer (Screen.svelte). Sizes are % of the screen box, so Preview, Live and the projector match.
    min(cqw, 1.78cqh) keeps text inside on screens wider than 16:9. --f comes from fit() in types.ts. */
 .screen {
-  container-type: size; aspect-ratio: 16 / 9; background: #000; color: #fff; overflow: hidden;
+  container-type: size; aspect-ratio: 16 / 9; background: #000; color: #fff; overflow: hidden; font-family: 'Noto Sans', sans-serif;
   display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 4%;
 }
 .screen p { margin: 0 0 2%; font-size: calc(var(--f) * min(1cqw, 1.78cqh)); line-height: 1.3; }
@@ -35,86 +40,110 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 /* Operator, laid out like a broadcast desk:
    toolbar
    schedule | preview | live      ← what's next and what's on air, side by side
-   schedule | library (tabs)      ← Scripture, Songs, Text, Media
+   schedule | library (tabs)
    Rows are fractions of the window, so nothing stretches or overflows at any size. */
 .operator {
-  display: grid; height: 100vh; padding: .6rem .8rem; gap: .6rem;
-  grid-template-columns: minmax(13rem, 17rem) 1fr 1fr;
-  grid-template-rows: auto minmax(0, 57fr) minmax(0, 43fr) auto;
+  display: grid; height: 100vh; padding: 8px 12px 12px; gap: 8px;
+  grid-template-columns: minmax(14rem, 18rem) 1fr 1fr;
+  grid-template-rows: auto minmax(0, 58fr) minmax(0, 42fr);
 }
-.panel { min-height: 0; min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: .6rem; display: flex; flex-direction: column; gap: .5rem; }
-h2 { font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0; font-weight: 600; display: flex; gap: .6rem; align-items: baseline; }
-.item-title { text-transform: none; letter-spacing: 0; color: #fff; font-size: .95rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.muted { color: var(--muted); }
-.list, .slides { flex: 1; min-height: 3.5rem; overflow-y: auto; list-style: none; margin: 0; padding: 0; }
+.panel { min-height: 0; min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; overflow: hidden; }
+.head { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-bottom: 1px solid var(--line); }
+h2 { margin: 0; font-size: 14px; font-weight: 600; }
+.item-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.blank { margin: auto; padding: 24px; max-width: 26rem; text-align: center; color: var(--muted); line-height: 1.5; }
 
-.toolbar { grid-column: 1 / -1; display: flex; align-items: center; gap: 1rem; }
-.brand { font-weight: 700; font-size: 1.1rem; color: #fff; }
-.status { margin-left: auto; padding: .35rem .9rem; border-radius: 999px; background: #24242c; color: var(--muted); font-size: .9rem; font-weight: 600; max-width: 40vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.status.on { background: #3a1517; color: #ff7b7f; }
-.toolbar .clear { border-color: #5a2a2d; }
-.toolbar .clear:hover:not(:disabled) { background: #4a2224; }
+.toolbar { grid-column: 1 / -1; display: flex; align-items: center; gap: 16px; min-height: 44px; }
+.brand { font-weight: 600; font-size: 16px; }
+.status { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-weight: 600; max-width: 40vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.status.on { color: var(--text); }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--red); flex-shrink: 0; }
 
 /* Schedule: spans both rows on the left. */
 .schedule { grid-row: 2 / 4; }
+.list { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 4px; display: flex; flex-direction: column; }
 .sched { display: flex; align-items: center; border-radius: 6px; }
-.sched > button:first-child { flex: 1; min-width: 0; display: flex; gap: .5rem; align-items: center; text-align: left; background: none; border: 0; padding: .55rem .5rem; min-height: 0; }
-.sched > button.active { background: #24325a; }
-.sched > button.onair { box-shadow: inset 3px 0 var(--live); }
-.sched .kind { width: 1.4rem; text-align: center; color: var(--muted); }
-.sched .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sched .x { min-height: 0; padding: .2rem .55rem; background: none; border: 0; color: var(--muted); }
+.sched:hover { background: var(--raised); }
+.sched.active { background: var(--raised); box-shadow: inset 3px 0 var(--green); }
+.sched.onair { box-shadow: inset 3px 0 var(--red); }
+.sched .pick { flex: 1; min-width: 0; justify-content: flex-start; gap: 10px; background: none; border: 0; padding: 0 8px; min-height: 44px; text-align: left; }
+.sched .n { width: 1.25rem; text-align: right; color: var(--muted); font-size: 14px; }
+.sched .title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sched .icon-btn { min-height: 36px; padding: 0 8px; background: none; border: 0; color: var(--muted); }
+.sched .icon-btn:hover { color: var(--text); }
 .sched[draggable='true'] { cursor: grab; }
-.empty { padding: 1.2rem .6rem; text-align: center; color: var(--muted); line-height: 1.5; }
 
-/* Preview and Live: slide list on top, the screen as large as the panel allows, controls below. */
-/* The panel is a size container: after the heading and buttons, the screen gets 65% of the height and the slide list the rest. */
-.monitor { container-type: size; }
-.monitor .screen { width: min(100%, calc((100cqh - 5.5rem) * .65 * 16 / 9)); align-self: center; flex-shrink: 0; border: 2px solid var(--line); border-radius: 6px; }
-.monitor.on { border-color: #5a2a2d; }
-.monitor.on .screen { border-color: var(--live); }
-.monitor.on .livehead { color: #ff7b7f; }
-.slides li > button { width: 100%; min-height: 0; display: flex; gap: .6rem; align-items: baseline; text-align: left; background: none; border: 0; border-radius: 6px; padding: .35rem .5rem; }
-.slides li > button.active { background: #24325a; }
-.monitor.on .slides li > button.active { background: #4a2224; }
-.slides .num { color: var(--muted); font-size: .8rem; min-width: 1.2rem; }
-.slides .snip { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.slides .cap { color: #9db7ff; font-size: .85rem; white-space: nowrap; }
-.actions { display: flex; gap: .5rem; }
-.actions button { flex: 1; white-space: nowrap; }
-.go { background: var(--live); border-color: var(--live); color: #fff; font-weight: 700; }
-.go:hover:not(:disabled) { background: #f04a4f; }
+/* Preview and Live. The tally edge is the desk's one bold element: green when something is in Preview,
+   red only while something is on the screen. The word next to it says the same thing for anyone who can't see the colour. */
+.monitor { container-type: size; border-top: 3px solid var(--line); --tally: var(--green); }
+.monitor.onair { --tally: var(--red); }
+.monitor.tally { border-top-color: var(--tally); }
+.tag { padding: 2px 8px; border-radius: 4px; color: var(--muted); }
+.monitor.tally .tag { color: var(--tally); }
+.onair.tally .tag { background: var(--red); color: #fff; }
+@media (prefers-reduced-motion: no-preference) {
+  .monitor, .tag { transition: border-color 120ms, background-color 120ms, color 120ms; }
+}
+.cards {
+  flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 8px;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 8px; align-content: start;
+}
+.card {
+  width: 100%; height: 100%; min-height: 0; padding: 8px 12px 12px; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 4px;
+  text-align: left; background: var(--ground); border: 1px solid var(--line); border-radius: 6px;
+}
+.card.active { border-color: var(--tally); box-shadow: inset 0 0 0 1px var(--tally); }
+.card .label { display: flex; gap: 8px; font-size: 12px; color: var(--muted); font-weight: 600; }
+.card .n { font-variant-numeric: tabular-nums; }
+.card .body { font-size: 14px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+/* The thumbnail is what the screen really shows; its height follows the panel so the cards keep most of the room. */
+.deck { display: flex; gap: 12px; align-items: stretch; padding: 8px; border-top: 1px solid var(--line); --thumb: clamp(4.5rem, min(30cqh, 25cqw), 13rem); }
+/* Narrow panels (small laptops): drop the key hints so the buttons fit. */
+@container (width < 34rem) {
+  .deck kbd { display: none; }
+}
+.deck .screen { height: var(--thumb); width: calc(var(--thumb) * 16 / 9); flex-shrink: 0; border-radius: 4px; }
+.controls { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; font-size: 14px; }
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.buttons button { flex: 1 1 auto; white-space: nowrap; }
+.go { background: var(--red); border-color: var(--red); color: #fff; font-weight: 600; }
+.go:hover:not(:disabled) { background: #EC5D61; border-color: #EC5D61; }
+.go kbd { color: #fff; border-color: rgb(255 255 255 / .45); }
 
-/* Library: tabs for each kind of content. */
+/* Library: one tab per kind of content. */
 .library { grid-column: 2 / 4; }
-.tabs { display: flex; gap: .25rem; border-bottom: 1px solid var(--line); }
-.tabs button { min-height: 0; padding: .45rem 1rem; background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 6px 6px 0 0; color: var(--muted); }
-.tabs button[aria-selected='true'] { color: #fff; border-bottom-color: var(--accent); background: #24242c; }
-.pane { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: .5rem; }
+.tabs { display: flex; gap: 4px; padding: 0 8px; border-bottom: 1px solid var(--line); }
+.tabs button { min-height: 44px; padding: 0 12px; background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--muted); }
+.tabs button:hover:not(:disabled) { background: none; color: var(--text); }
+.tabs button[aria-selected='true'] { color: var(--text); border-bottom-color: var(--text); }
+.pane { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 8px; }
 .pane[hidden] { display: none; }
-.searchbar { display: flex; gap: .5rem; }
-.searchbar input { flex: 1; padding: .5rem .9rem; background: #15151a; border: 1px solid var(--line); border-radius: 8px; font-size: 1.05rem; }
-.searchbar button, .primary { background: var(--accent); border-color: var(--accent); font-weight: 600; }
-.pane .list li > button { width: 100%; min-height: 0; text-align: left; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; padding: .55rem .7rem; line-height: 1.5; }
-.pane .list li > button.active { background: #24325a; box-shadow: inset 3px 0 var(--accent); }
-.pane .list strong { color: #9db7ff; margin-right: .4rem; }
-.error { color: #ff8a8a; margin: 0; }
-.empty p { margin: 0 0 1rem; }
-.examples { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: center; }
-.textform { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: .5rem; }
-.textform input, .textform textarea { padding: .5rem .8rem; background: #15151a; border: 1px solid var(--line); border-radius: 8px; }
+.searchbar { display: flex; gap: 8px; }
+.searchbar input { flex: 1; min-height: 44px; padding: 0 12px; background: var(--ground); border: 1px solid var(--line); border-radius: 6px; font-size: 16px; }
+.searchbar button, .primary { background: var(--text); border-color: var(--text); color: var(--ground); font-weight: 600; }
+.searchbar button:hover:not(:disabled), .primary:hover:not(:disabled) { background: #fff; border-color: #fff; }
+.pane .list { padding: 0; }
+.pane .list li > button { width: 100%; min-height: 0; display: block; text-align: left; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; padding: 8px 12px; line-height: 1.5; }
+.pane .list li > button:hover { background: var(--raised); }
+.pane .list li > button.active { background: var(--raised); box-shadow: inset 3px 0 var(--green); }
+.pane .list strong { margin-right: 8px; }
+.error { color: #FF8A8D; margin: 0; }
+.empty { padding: 24px 8px; text-align: center; color: var(--muted); line-height: 1.5; }
+.empty p { margin: 0 0 16px; }
+.examples { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.examples button { color: var(--text); }
+.textform { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.textform input, .textform textarea { padding: 8px 12px; background: var(--ground); border: 1px solid var(--line); border-radius: 6px; }
+.textform input { min-height: 44px; }
 .textform textarea { flex: 1; resize: none; line-height: 1.5; }
 .row { display: flex; justify-content: space-between; align-items: center; }
-
-.keys { grid-column: 1 / -1; display: flex; justify-content: center; gap: 1.6rem; white-space: nowrap; overflow: hidden; color: var(--muted); font-size: .8rem; }
-kbd { display: inline-block; padding: .05rem .45rem; margin: 0 .1rem; border: 1px solid #44444f; border-bottom-width: 2px; border-radius: 4px; background: #24242c; color: #ddd; font: inherit; font-size: .78rem; }
 
 /* Projector output: the shared screen fills the whole window. */
 .live { height: 100vh; background: #000; }
 .live .screen { width: 100%; height: 100%; aspect-ratio: auto; }
 
 /* Stage: sizes from fit() scaled to the stage areas (current ≈ 75%, next ≈ 50% of the projector's text size). */
-.stage { height: 100vh; background: #000; color: #fff; display: grid; grid-template-rows: auto 3fr 2fr; gap: 2vh; padding: 3vh 4vw; }
+.stage { height: 100vh; background: #000; font-family: 'Noto Sans', sans-serif; color: #fff; display: grid; grid-template-rows: auto 3fr 2fr; gap: 2vh; padding: 3vh 4vw; }
 .stage time { justify-self: end; font-size: 6vh; color: #ffd75e; }
 .stage section { overflow: hidden; }
 .stage small { display: block; font-size: 3.5vh; color: #9cf; }

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { invoke } from '@tauri-apps/api/core'
+  import Icon from './Icon.svelte'
   import { ref, scriptureItem, type Item, type Verse } from './types'
 
   // onshow: put an item in Preview at a slide; onlive: send it straight to Live.
@@ -38,8 +39,8 @@
 
 <form class="searchbar" onsubmit={search}>
   <!-- svelte-ignore a11y_autofocus -->
-  <input bind:value={query} placeholder="John 3:16 · Yohane 3:16 · Ndwom 23 · or any words" aria-label="Search the Bible" autofocus />
-  <button type="submit">Search</button>
+  <input bind:value={query} placeholder="A reference like John 3:16 or Yohane 3:16, or any words" aria-label="Search the Bible" autofocus />
+  <button type="submit"><Icon name="search" />Search</button>
 </form>
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 <ul class="list" aria-label="Bible results">
