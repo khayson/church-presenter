@@ -1,0 +1,30 @@
+/* shortcut: Noto Sans only if installed (Segoe UI fallback also has ɛ/ɔ); bundle the font before Twi Bibles ship. */
+:root {
+  font-family: 'Noto Sans', 'Segoe UI', sans-serif;
+  color: #eee;
+  background: #1b1b1f;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+button, input { font: inherit; color: inherit; }
+
+.operator { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; height: 100vh; padding: 1rem; }
+.left, .right { display: flex; flex-direction: column; min-height: 0; gap: .5rem; }
+form { display: flex; gap: .5rem; }
+input { flex: 1; padding: .5rem; background: #2a2a30; border: 1px solid #444; border-radius: 4px; }
+button { padding: .5rem 1rem; background: #33333a; border: 1px solid #555; border-radius: 4px; cursor: pointer; }
+button:disabled { opacity: .4; cursor: default; }
+button:focus-visible, input:focus-visible { outline: 2px solid #6aa0ff; }
+.results { flex: 1; overflow-y: auto; list-style: none; margin: 0; padding: 0; }
+.results button { width: 100%; text-align: left; border: 0; border-bottom: 1px solid #333; border-radius: 0; background: none; }
+.results button.active { background: #2f3f60; }
+.error { color: #ff8080; margin: 0; }
+h2 { font-size: .9rem; text-transform: uppercase; color: #aaa; margin: .5rem 0 0; }
+.screen { aspect-ratio: 16 / 9; background: #000; padding: 1rem; overflow: hidden; display: flex; flex-direction: column; justify-content: center; text-align: center; }
+.screen p { margin: 0 0 .5rem; font-size: 1.1rem; }
+.actions { display: flex; gap: .5rem; }
+.go { background: #b02a2a; border-color: #d44; }
+
+.live { height: 100vh; background: #000; color: #fff; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 5vw; text-align: center; }
+.live p { font-size: 5vw; line-height: 1.3; margin: 0 0 2vw; }
+.live small { font-size: 2.5vw; color: #ccc; }

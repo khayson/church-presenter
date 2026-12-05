@@ -1,0 +1,28 @@
+# Church Presenter
+
+Free, open-source (GPL-3.0) church Bible presentation + live streaming app. Never for sale.
+The team is new to Rust: keep Rust simple and readable, no clever generics or macros, and explain non-obvious Rust in a one-line comment.
+
+## Stack
+- Tauri 2: Rust core in `src-tauri/`, Svelte + TypeScript UI in `ui/`
+- SQLite via `rusqlite` (bundled feature)
+- Later: GStreamer (`gstreamer-rs`) for streaming with NVIDIA NVENC (`nvh264enc`); `whisper-rs` with CUDA for speech; Ollama/Gemini over HTTP via `reqwest`
+- Target PC: Windows 11, NVIDIA RTX 3050 6 GB
+
+## Design (learned from studying EasyWorship 7 and OBS)
+- Bibles: one SQLite file per translation: `meta(name, abbrev, lang)` and `verses(book, chapter, verse, text)` + FTS5 full-text search
+- Ship only public-domain Bibles (KJV, ASV, WEB). Others come in through an importer (USFM / OSIS / Zefania XML). Twi/Fante only with Bible Society of Ghana permission.
+- Reference parser handles English and Twi book names ("John 3:16", "Yohane 3:16")
+- Fonts must support ɛ and ɔ (Twi): use Noto Sans
+- Three output windows driven by one shared "live state": Live (projector), Stage (preacher/singers), Stream (lower-third for broadcast)
+- Operator window: search → preview → Go Live
+
+## Phases
+1. Bible engine + operator UI + Live/Stage outputs  ← current
+2. Whisper verse detection (operator approves before going live)
+3. GStreamer streaming engine: cameras + Stream output → NVENC → RTMP
+4. Songs, media, phone remote, Twi speech recognition
+
+## Rules
+- Every feature must be usable in a real service before the next phase starts
+- Add a test for every parser and any database code
