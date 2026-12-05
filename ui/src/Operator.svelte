@@ -12,8 +12,10 @@
   invoke<Verse | null>('get_live').then((v) => (live = v))
   listen<Verse | null>('live', (e) => (live = e.payload))
 
-  async function search(e: SubmitEvent) {
-    e.preventDefault()
+  const examples = ['John 3:16', 'Ps 23', 'Rom 8:28-39', 'Yohane 3:16', 'Ndwom 23', 'loved the world']
+
+  async function search(e?: SubmitEvent) {
+    e?.preventDefault()
     error = ''
     try {
       results = await invoke<Verse[]>('search', { query })
@@ -63,6 +65,15 @@
             <strong>{ref(v)}</strong> {v.text}
           </button>
         </li>
+      {:else}
+        {#if !error}
+          <li class="empty">
+            Type a reference or words, then press Enter. Try:
+            {#each examples as example}
+              <button class="example" onclick={() => { query = example; search() }}>{example}</button>
+            {/each}
+          </li>
+        {/if}
       {/each}
     </ul>
   </section>
@@ -70,7 +81,7 @@
   <section class="right">
     <h2>Preview</h2>
     <div class="screen">
-      {#if selected}<p>{selected.text}</p><small>{ref(selected)}</small>{/if}
+      {#if selected}<p>{selected.text}</p><small>{ref(selected)}</small>{:else}<span class="hint">Search, then pick a verse to preview it here</span>{/if}
     </div>
     <div class="actions">
       <button class="go" disabled={!selected} onclick={() => goLive(selected)}>Go Live</button>
@@ -79,7 +90,7 @@
     <p class="keys">Enter search · Ctrl+Enter go live · Esc clear · ↑↓ previous/next verse</p>
     <h2>Live</h2>
     <div class="screen">
-      {#if live}<p>{live.text}</p><small>{ref(live)}</small>{/if}
+      {#if live}<p>{live.text}</p><small>{ref(live)}</small>{:else}<span class="hint">Nothing on screen: the projector is blank</span>{/if}
     </div>
   </section>
 </main>
