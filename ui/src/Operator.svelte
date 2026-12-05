@@ -57,7 +57,7 @@
     </form>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <ul class="results" aria-label="Results">
-      {#each results as v (ref(v))}
+      {#each results as v}
         <li>
           <button class:active={v === selected} onclick={() => (selected = v)} ondblclick={() => goLive(v)}>
             <strong>{ref(v)}</strong> {v.text}

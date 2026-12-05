@@ -20,8 +20,11 @@ pub const BOOKS: [&str; 66] = [
 /// English abbreviations that are not a prefix of the full name.
 const ABBREVIATIONS: [(&str, u8); 5] = [("Jn", 43), ("Jhn", 43), ("Mt", 40), ("Mk", 41), ("Lk", 42)];
 
-/// Asante Twi names, one row per book in Bible order: english,twi,alt (alt may be empty).
-const TWI_CSV: &str = include_str!("../../scripts/twi_books.csv");
+/// Local-language names, one row per book in Bible order: english,name,alt (alt may be empty).
+const NAME_FILES: [&str; 2] = [
+    include_str!("../../scripts/twi_books.csv"),   // Asante Twi
+    include_str!("../../scripts/fante_books.csv"), // Fante (Mfantse)
+];
 
 /// Every (normalized name, book number): English names first, so English wins prefix ties.
 // LazyLock builds the list once, the first time it is used.
@@ -30,9 +33,11 @@ static NAMES: LazyLock<Vec<(String, u8)>> = LazyLock::new(|| {
         .map(|(i, b)| (normalize(b), i as u8 + 1))
         .collect();
     names.extend(ABBREVIATIONS.iter().map(|(a, n)| (normalize(a), *n)));
-    for (i, line) in TWI_CSV.lines().skip(1).enumerate() {
-        for name in line.split(',').skip(1).filter(|n| !n.trim().is_empty()) {
-            names.push((normalize(name), i as u8 + 1));
+    for file in NAME_FILES {
+        for (i, line) in file.lines().skip(1).enumerate() {
+            for name in line.split(',').skip(1).filter(|n| !n.trim().is_empty()) {
+                names.push((normalize(name), i as u8 + 1));
+            }
         }
     }
     names
@@ -67,26 +72,43 @@ pub fn find_book(name: &str) -> Option<u8> {
         .map(|(_, num)| *num)
 }
 
-// shortcut: no verse lists ("John 3:16,18"); add when operators ask.
-pub fn parse(input: &str) -> Option<Reference> {
-    // The trailing words made only of digits, ':' and '-' are the numbers; the rest is the book.
+/// One reference per comma-separated part: "John 3:16,18" -> [John 3:16, John 3:18].
+pub fn parse(input: &str) -> Option<Vec<Reference>> {
+    // The trailing words made only of digits, ':', '-' and ',' are the numbers; the rest is the book.
     let words: Vec<&str> = input.split_whitespace().collect();
-    let is_number = |w: &str| w.chars().all(|c| c.is_ascii_digit() || c == ':' || c == '-');
+    let is_number = |w: &str| w.chars().all(|c| c.is_ascii_digit() || ":-,".contains(c));
     let book_words = words.len() - words.iter().rev().take_while(|w| is_number(w)).count();
     let book = find_book(&words[..book_words].join(" "))?;
 
-    // "3 16 - 18" -> "3:16-18": glue around - and :, then a remaining space separates chapter and verse.
+    // "3 16 - 18, 20" -> "3:16-18,20": glue around - : and , then a remaining space separates chapter and verse.
     let numbers = words[book_words..].join(" ")
         .replace(" -", "-").replace("- ", "-").replace(" :", ":").replace(": ", ":")
+        .replace(" ,", ",").replace(", ", ",")
         .replacen(' ', ":", 1);
 
-    let (start, end) = match numbers.split_once('-') {
+    let mut refs = Vec::new();
+    let mut chapter = None; // the chapter later list parts like ",18" belong to
+    for part in numbers.split(',') {
+        let r = parse_part(book, part, chapter)?;
+        if r.verse.is_none() && numbers.contains(',') {
+            return None; // chapter lists ("John 3,4") aren't supported
+        }
+        chapter = Some(r.end.map_or(r.chapter, |(c, _)| c));
+        refs.push(r);
+    }
+    Some(refs)
+}
+
+/// "13", "3:16", "3:16-18", "3:16-4:2", or (after a comma, with `chapter` known) "18" or "18-20".
+fn parse_part(book: u8, part: &str, chapter: Option<u32>) -> Option<Reference> {
+    let (start, end) = match part.split_once('-') {
         Some((s, e)) => (s, Some(e)),
-        None => (numbers.as_str(), None),
+        None => (part, None),
     };
-    let (chapter, verse) = match start.split_once(':') {
-        Some((c, v)) => (c.parse().ok()?, Some(v.parse().ok()?)),
-        None => (start.parse().ok()?, None),
+    let (chapter, verse) = match (start.split_once(':'), chapter) {
+        (Some((c, v)), _) => (c.parse().ok()?, Some(v.parse().ok()?)),
+        (None, Some(c)) => (c, Some(start.parse().ok()?)), // list part: a verse in the current chapter
+        (None, None) => (start.parse().ok()?, None),        // first part without ':' is a whole chapter
     };
     let end = match (verse, end) {
         (_, None) => None,
@@ -109,8 +131,11 @@ pub fn parse(input: &str) -> Option<Reference> {
 mod tests {
     use super::*;
 
-    fn r(book: u8, chapter: u32, verse: Option<u32>, end: Option<(u32, u32)>) -> Option<Reference> {
-        Some(Reference { book, chapter, verse, end })
+    fn one(book: u8, chapter: u32, verse: Option<u32>, end: Option<(u32, u32)>) -> Reference {
+        Reference { book, chapter, verse, end }
+    }
+    fn r(book: u8, chapter: u32, verse: Option<u32>, end: Option<(u32, u32)>) -> Option<Vec<Reference>> {
+        Some(vec![one(book, chapter, verse, end)])
     }
 
     #[test]
@@ -157,13 +182,35 @@ mod tests {
     }
 
     #[test]
-    fn twi_table_matches_english_order() {
-        let rows: Vec<&str> = TWI_CSV.lines().skip(1).collect();
-        assert_eq!(rows.len(), 66);
-        for (i, row) in rows.iter().enumerate() {
-            assert_eq!(row.split(',').next(), Some(BOOKS[i]), "row {}", i + 2);
+    fn verse_lists() {
+        assert_eq!(parse("John 3:16,18"), Some(vec![one(43, 3, Some(16), None), one(43, 3, Some(18), None)]));
+        assert_eq!(parse("John 3:16-18, 20"), Some(vec![one(43, 3, Some(16), Some((3, 18))), one(43, 3, Some(20), None)]));
+        assert_eq!(parse("john 3 16, 4:2-3"), Some(vec![one(43, 3, Some(16), None), one(43, 4, Some(2), Some((4, 3)))]));
+        assert_eq!(parse("John 3:16-4:2,5"), Some(vec![one(43, 3, Some(16), Some((4, 2))), one(43, 4, Some(5), None)]));
+        assert_eq!(parse("John 3,4"), None);
+        assert_eq!(parse("John 3:16,"), None);
+        assert_eq!(parse("John 3:16,x"), None);
+    }
+
+    #[test]
+    fn fante_names() {
+        assert_eq!(parse("Ndwuma 2:1"), r(44, 2, Some(1), None));
+        assert_eq!(parse("Ndwom mu Ndwom 1:1"), r(22, 1, Some(1), None));
+        assert_eq!(parse("Ndwom 23"), r(19, 23, None, None));
+        assert_eq!(parse("Nyikyerɛ 22:21"), r(66, 22, Some(21), None));
+        assert_eq!(parse("Nyikyere 22:21"), r(66, 22, Some(21), None));
+    }
+
+    #[test]
+    fn name_tables_match_english_order() {
+        for file in NAME_FILES {
+            let rows: Vec<&str> = file.lines().skip(1).collect();
+            assert_eq!(rows.len(), 66);
+            for (i, row) in rows.iter().enumerate() {
+                assert_eq!(row.split(',').next(), Some(BOOKS[i]), "row {}", i + 2);
+            }
         }
-        // No Twi name may exactly equal a *different* book's name, or exact matching would be wrong.
+        // Across English, Twi and Fante, no name may point to two books, or exact matching would be wrong.
         for (name, book) in NAMES.iter() {
             assert!(NAMES.iter().all(|(n, b)| n != name || b == book), "{name} names two books");
         }

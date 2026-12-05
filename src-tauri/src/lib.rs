@@ -11,12 +11,13 @@ struct AppState {
     live: Mutex<Option<Verse>>, // what Live and Stage show; None = blank screen
 }
 
-/// A reference ("John 3:16") is looked up directly; anything else is a full-text search.
+/// A reference ("John 3:16", "John 3:16,18") is looked up directly; anything else is a full-text search.
 #[tauri::command]
 fn search(query: String, state: State<AppState>) -> Result<Vec<Verse>, String> {
     let bible = state.bible.lock().unwrap();
     let result = match reference::parse(&query) {
-        Some(r) => bible.passage(&r),
+        // Look up each part of "John 3:16,18"; collect stops at the first error, concat joins the parts.
+        Some(refs) => refs.iter().map(|r| bible.passage(r)).collect::<Result<Vec<_>, _>>().map(|v| v.concat()),
         None => bible.search(&query, 100),
     };
     result.map_err(|e| e.to_string())

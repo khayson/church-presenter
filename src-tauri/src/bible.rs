@@ -110,18 +110,18 @@ mod tests {
     #[test]
     fn looks_up_verse_range_and_chapter() {
         let b = test_bible();
-        assert_eq!(refs(&b.passage(&parse("John 3:16").unwrap()).unwrap()), ["John 3:16"]);
-        assert_eq!(refs(&b.passage(&parse("Jn 3:16-18").unwrap()).unwrap()), ["John 3:16", "John 3:17", "John 3:18"]);
-        assert_eq!(b.passage(&parse("John 3").unwrap()).unwrap().len(), 4);
-        assert_eq!(refs(&b.passage(&parse("1 Cor 13").unwrap()).unwrap()), ["1 Corinthians 13:1"]);
-        assert!(b.passage(&parse("John 9:99").unwrap()).unwrap().is_empty());
-        assert_eq!(refs(&b.passage(&parse("John 3:18-4:2").unwrap()).unwrap()), ["John 3:18", "John 4:1", "John 4:2"]);
+        assert_eq!(refs(&b.passage(&parse("John 3:16").unwrap()[0]).unwrap()), ["John 3:16"]);
+        assert_eq!(refs(&b.passage(&parse("Jn 3:16-18").unwrap()[0]).unwrap()), ["John 3:16", "John 3:17", "John 3:18"]);
+        assert_eq!(b.passage(&parse("John 3").unwrap()[0]).unwrap().len(), 4);
+        assert_eq!(refs(&b.passage(&parse("1 Cor 13").unwrap()[0]).unwrap()), ["1 Corinthians 13:1"]);
+        assert!(b.passage(&parse("John 9:99").unwrap()[0]).unwrap().is_empty());
+        assert_eq!(refs(&b.passage(&parse("John 3:18-4:2").unwrap()[0]).unwrap()), ["John 3:18", "John 4:1", "John 4:2"]);
     }
 
     #[test]
     fn next_and_previous_verse() {
         let b = test_bible();
-        let at = |s: &str| b.passage(&parse(s).unwrap()).unwrap().remove(0);
+        let at = |s: &str| b.passage(&parse(s).unwrap()[0]).unwrap().remove(0);
         let next = |s: &str| b.adjacent(&at(s), true).unwrap().map(|v| refs(&[v])[0].clone());
         let prev = |s: &str| b.adjacent(&at(s), false).unwrap().map(|v| refs(&[v])[0].clone());
         assert_eq!(next("John 3:16").as_deref(), Some("John 3:17"));
