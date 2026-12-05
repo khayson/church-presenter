@@ -1,48 +1,84 @@
 <script lang="ts">
   import { invoke } from '@tauri-apps/api/core'
-  import { listen } from '@tauri-apps/api/event'
-  import { ref, type Verse } from './verse'
+  import Screen from './Screen.svelte'
+  import ScriptureTab from './ScriptureTab.svelte'
+  import TextTab from './TextTab.svelte'
+  import { verseSlide, type Item, type Live, type Verse } from './types'
 
-  let query = $state('')
-  let results: Verse[] = $state.raw([]) // raw: plain objects, no deep proxy needed
-  let selected: Verse | null = $state.raw(null)
-  let live: Verse | null = $state.raw(null)
-  let error = $state('')
+  // Flow: Library → Preview → Live. The schedule holds the service order and feeds Preview too.
+  let schedule: Item[] = $state.raw([])
+  let preview: Item | null = $state.raw(null)
+  let previewAt = $state(0)
+  let live: Item | null = $state.raw(null)
+  let liveAt = $state(0)
+  let tab: 'scripture' | 'text' = $state('scripture')
+  let dragFrom = -1
 
-  invoke<Verse | null>('get_live').then((v) => (live = v))
-  listen<Verse | null>('live', (e) => (live = e.payload))
+  const icons = { scripture: '✝', text: '✎' }
 
-  const examples = ['John 3:16', 'Ps 23', 'Rom 8:28-39', 'Yohane 3:16', 'Ndwom 23', 'loved the world']
-
-  async function search(e?: SubmitEvent) {
-    e?.preventDefault()
-    error = ''
-    try {
-      results = await invoke<Verse[]>('search', { query })
-      selected = results[0] ?? null
-      if (!results.length) error = 'No verses found.'
-    } catch (err) {
-      error = String(err)
-    }
+  function show(item: Item, at: number) {
+    preview = item
+    previewAt = at
   }
 
-  const goLive = (verse: Verse | null) => invoke('go_live', { verse })
+  // Sends the live slide (and the one after it, for Stage) to the output windows.
+  function send() {
+    const out: Live | null = live && { slide: live.slides[liveAt], next: live.slides[liveAt + 1] ?? null }
+    invoke('go_live', { live: out })
+  }
 
-  async function step(forward: boolean) {
+  function goLive(item = preview, at = previewAt) {
+    if (!item?.slides.length) return // never blank the projector just because nothing is in Preview
+    live = item
+    liveAt = at
+    send()
+  }
+
+  function clear() {
+    live = null
+    send()
+  }
+
+  // Next/previous slide. A Bible passage carries on past its ends into the neighbouring verses.
+  async function step(by: 1 | -1) {
     if (!live) return
-    const verse = await invoke<Verse | null>('adjacent', { verse: live, forward })
-    if (verse) {
-      live = verse // update now so a quick second press steps from here
-      goLive(verse)
-    }
+    const at = liveAt + by
+    if (at >= 0 && at < live.slides.length) {
+      liveAt = at
+    } else if (live.verses) {
+      const edge = by > 0 ? live.verses[live.verses.length - 1] : live.verses[0]
+      const v = await invoke<Verse | null>('adjacent', { verse: edge, forward: by > 0 })
+      if (!v) return
+      const verses = by > 0 ? [...live.verses, v] : [v, ...live.verses]
+      live = { ...live, verses, slides: verses.map(verseSlide) }
+      liveAt = by > 0 ? at : 0
+    } else return
+    send()
   }
 
-  // Enter (in the search box) = search + preview; Ctrl+Enter = Go Live; Esc = Clear; Up/Down = step Live.
+  function addToSchedule() {
+    if (preview && !schedule.includes(preview)) schedule = [...schedule, preview]
+  }
+
+  function move(from: number, to: number) {
+    const s = [...schedule]
+    s.splice(to, 0, s.splice(from, 1)[0])
+    schedule = s
+  }
+
+  // Keeps the active slide scrolled into view as Live steps through a long passage.
+  const follow = (active: boolean) => (node: HTMLElement) => {
+    if (active) node.scrollIntoView({ block: 'nearest' })
+  }
+
+  // Ctrl+Enter = Go Live · Esc = clear · ↑↓ / PageUp PageDown = previous/next live slide.
+  // Inside a text box, arrows and Ctrl+Enter keep their normal job; Esc still clears.
   function onkeydown(e: KeyboardEvent) {
-    if (e.key === 'Enter' && e.ctrlKey) goLive(selected)
-    else if (e.key === 'Escape') goLive(null)
-    else if (e.key === 'ArrowUp') step(false)
-    else if (e.key === 'ArrowDown') step(true)
+    const typing = (e.target as HTMLElement).tagName === 'TEXTAREA'
+    if (e.key === 'Enter' && e.ctrlKey && !typing) goLive()
+    else if (e.key === 'Escape') clear()
+    else if (!typing && live && (e.key === 'ArrowDown' || e.key === 'PageDown')) step(1)
+    else if (!typing && live && (e.key === 'ArrowUp' || e.key === 'PageUp')) step(-1)
     else return
     e.preventDefault()
   }
@@ -50,47 +86,76 @@
 
 <svelte:window {onkeydown} />
 
+{#snippet slides(item: Item | null, at: number, pick: (i: number) => void, golive: (i: number) => void)}
+  <ol class="slides">
+    {#each item?.slides ?? [] as s, i}
+      <li><button class:active={i === at} {@attach follow(i === at)} onclick={() => pick(i)} ondblclick={() => golive(i)}>
+        <span class="num">{i + 1}</span><span class="snip">{s.text}</span>{#if s.caption}<span class="cap">{s.caption}</span>{/if}
+      </button></li>
+    {/each}
+  </ol>
+{/snippet}
+
 <main class="operator">
-  <section class="left">
-    <form onsubmit={search}>
-      <!-- svelte-ignore a11y_autofocus -->
-      <input bind:value={query} placeholder="John 3:16, Yohane 3:16, or words to search" aria-label="Search" autofocus />
-      <button type="submit">Search</button>
-    </form>
-    {#if error}<p class="error" role="alert">{error}</p>{/if}
-    <ul class="results" aria-label="Results">
-      {#each results as v}
-        <li>
-          <button class:active={v === selected} onclick={() => (selected = v)} ondblclick={() => goLive(v)}>
-            <strong>{ref(v)}</strong> {v.text}
+  <header class="toolbar">
+    <span class="brand">✝ Church Presenter</span>
+    <span class="status" class:on={live}>{live ? `● LIVE · ${live.title}` : '○ Projector blank'}</span>
+    <button class="clear" disabled={!live} onclick={clear} title="Blank the projector (Esc)">■ Clear screen</button>
+  </header>
+
+  <section class="schedule panel" aria-label="Schedule">
+    <h2>Schedule</h2>
+    <ol class="list">
+      {#each schedule as item, i (item)}
+        <li class="sched" draggable="true" ondragstart={() => (dragFrom = i)} ondragover={(e) => e.preventDefault()}
+            ondrop={() => move(dragFrom, i)}>
+          <button class:active={item === preview} class:onair={item === live}
+                  onclick={() => show(item, 0)} ondblclick={() => goLive(item, 0)}>
+            <span class="kind">{icons[item.kind]}</span><span class="title">{item.title}</span>
           </button>
+          <button class="x" onclick={() => (schedule = schedule.filter((s) => s !== item))} aria-label="Remove {item.title}">×</button>
         </li>
       {:else}
-        {#if !error}
-          <li class="empty">
-            Type a reference or words, then press Enter. Try:
-            {#each examples as example}
-              <button class="example" onclick={() => { query = example; search() }}>{example}</button>
-            {/each}
-          </li>
-        {/if}
+        <li class="empty">Pick something in the library, then press <b>+ Schedule</b> to build the service order. Drag to reorder.</li>
       {/each}
-    </ul>
+    </ol>
   </section>
 
-  <section class="right">
-    <h2>Preview</h2>
-    <div class="screen">
-      {#if selected}<p>{selected.text}</p><small>{ref(selected)}</small>{:else}<span class="hint">Search, then pick a verse to preview it here</span>{/if}
-    </div>
+  <section class="panel monitor" aria-label="Preview">
+    <h2>Preview <span class="item-title">{preview?.title ?? ''}</span></h2>
+    {@render slides(preview, previewAt, (i) => (previewAt = i), (i) => goLive(preview, i))}
+    <Screen slide={preview?.slides[previewAt] ?? null} hint="Pick something to preview" />
     <div class="actions">
-      <button class="go" disabled={!selected} onclick={() => goLive(selected)}>Go Live</button>
-      <button onclick={() => goLive(null)}>Clear</button>
-    </div>
-    <p class="keys">Enter search · Ctrl+Enter go live · Esc clear · ↑↓ previous/next verse</p>
-    <h2>Live</h2>
-    <div class="screen">
-      {#if live}<p>{live.text}</p><small>{ref(live)}</small>{:else}<span class="hint">Nothing on screen: the projector is blank</span>{/if}
+      <button disabled={!preview || schedule.includes(preview)} onclick={addToSchedule}>+ Schedule</button>
+      <button class="go" disabled={!preview} onclick={() => goLive()} title="Go Live (Ctrl+Enter)">Go Live ▶</button>
     </div>
   </section>
+
+  <section class="panel monitor" class:on={live} aria-label="Live">
+    <h2 class="livehead">Live <span class="item-title">{live?.title ?? ''}</span></h2>
+    {@render slides(live, liveAt, (i) => { liveAt = i; send() }, (i) => { liveAt = i; send() })}
+    <Screen slide={live?.slides[liveAt] ?? null} hint="Nothing on the projector" />
+    <div class="actions">
+      <button disabled={!live} onclick={() => step(-1)} title="Previous slide (↑)">◀ Prev</button>
+      <button disabled={!live} onclick={() => step(1)} title="Next slide (↓)">Next ▶</button>
+    </div>
+  </section>
+
+  <section class="library panel" aria-label="Library">
+    <div class="tabs" role="tablist">
+      <button role="tab" aria-selected={tab === 'scripture'} onclick={() => (tab = 'scripture')}>✝ Scripture</button>
+      <button role="tab" aria-selected={false} disabled title="Coming in phase 4">♪ Songs</button>
+      <button role="tab" aria-selected={tab === 'text'} onclick={() => (tab = 'text')}>✎ Text & Announcements</button>
+      <button role="tab" aria-selected={false} disabled title="Coming in phase 4">▣ Media</button>
+    </div>
+    <!-- Hidden instead of removed so each tab keeps its search and typed text. -->
+    <div class="pane" hidden={tab !== 'scripture'}><ScriptureTab onshow={show} onlive={goLive} /></div>
+    <div class="pane" hidden={tab !== 'text'}><TextTab onshow={show} /></div>
+  </section>
+
+  <footer class="keys">
+    <span><kbd>Enter</kbd> search</span><span><kbd>Ctrl</kbd>+<kbd>Enter</kbd> go live</span>
+    <span><kbd>↑</kbd><kbd>↓</kbd> previous / next slide</span><span><kbd>Esc</kbd> clear screen</span>
+    <span>Double-click anything to send it live</span>
+  </footer>
 </main>

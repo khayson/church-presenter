@@ -1,17 +1,14 @@
 <script lang="ts">
   import { invoke } from '@tauri-apps/api/core'
   import { listen } from '@tauri-apps/api/event'
-  import { ref, type Verse } from './verse'
+  import Screen from './Screen.svelte'
+  import type { Live } from './types'
 
-  let live: Verse | null = $state(null)
+  let live: Live | null = $state.raw(null)
 
-  invoke<Verse | null>('get_live').then((v) => (live = v))
-  listen<Verse | null>('live', (e) => (live = e.payload))
+  invoke<Live | null>('get_live').then((v) => (live = v))
+  listen<Live | null>('live', (e) => (live = e.payload))
 </script>
 
-<main class="live">
-  {#if live}
-    <p>{live.text}</p>
-    <small>{ref(live)}</small>
-  {/if}
-</main>
+<!-- No hint: the congregation sees plain black when nothing is live. -->
+<main class="live"><Screen slide={live?.slide ?? null} /></main>

@@ -16,6 +16,8 @@
         "title": "Church Presenter",
         "width": 1100,
         "height": 700,
+        "minWidth": 900,
+        "minHeight": 560,
         "resizable": true,
         "fullscreen": false
       }

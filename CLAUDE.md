@@ -15,7 +15,7 @@ The team is new to Rust: keep Rust simple and readable, no clever generics or ma
 - Reference parser handles English and Twi book names ("John 3:16", "Yohane 3:16")
 - Fonts must support ɛ and ɔ (Twi): use Noto Sans
 - Three output windows driven by one shared "live state": Live (projector), Stage (preacher/singers), Stream (lower-third for broadcast)
-- Operator window: search → preview → Go Live
+- Operator window: Library (tabs: Scripture, Songs, Text, Media) → Preview → Live, with a Schedule for the service order. Not Bible-centred: everything is an Item made of Slides (ui/src/types.ts); live state is a generic Slide
 
 ## Phases
 1. Bible engine + operator UI + Live/Stage outputs  ← current
