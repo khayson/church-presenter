@@ -1,4 +1,7 @@
-//! Parses references like "John 3:16", "Jn 3:16-18", "1 Cor 13", "Yohane 3:16".
+//! Parses references like "John 3:16", "Jn 3:16-18", "1 Cor 13", "john 3 16",
+//! "John 3:16-4:2" and Asante Twi names like "Yohane 3:16" or "Asomafoo 2:1".
+
+use std::sync::LazyLock;
 
 /// Canonical English book names; index + 1 is the book number stored in the database.
 pub const BOOKS: [&str; 66] = [
@@ -14,80 +17,106 @@ pub const BOOKS: [&str; 66] = [
     "Revelation",
 ];
 
-/// Names that are not a prefix of the English name: common abbreviations and Twi names.
-// shortcut: only the Twi names we are sure of; add the full list from a Bible Society of Ghana source.
-const ALIASES: [(&str, u8); 9] = [
-    ("Jn", 43), ("Jhn", 43), ("Mt", 40), ("Mk", 41), ("Lk", 42),
-    ("Mateo", 40), ("Marko", 41), ("Luka", 42), ("Yohane", 43),
-];
+/// English abbreviations that are not a prefix of the full name.
+const ABBREVIATIONS: [(&str, u8); 5] = [("Jn", 43), ("Jhn", 43), ("Mt", 40), ("Mk", 41), ("Lk", 42)];
+
+/// Asante Twi names, one row per book in Bible order: english,twi,alt (alt may be empty).
+const TWI_CSV: &str = include_str!("../../scripts/twi_books.csv");
+
+/// Every (normalized name, book number): English names first, so English wins prefix ties.
+// LazyLock builds the list once, the first time it is used.
+static NAMES: LazyLock<Vec<(String, u8)>> = LazyLock::new(|| {
+    let mut names: Vec<(String, u8)> = BOOKS.iter().enumerate()
+        .map(|(i, b)| (normalize(b), i as u8 + 1))
+        .collect();
+    names.extend(ABBREVIATIONS.iter().map(|(a, n)| (normalize(a), *n)));
+    for (i, line) in TWI_CSV.lines().skip(1).enumerate() {
+        for name in line.split(',').skip(1).filter(|n| !n.trim().is_empty()) {
+            names.push((normalize(name), i as u8 + 1));
+        }
+    }
+    names
+});
 
 #[derive(Debug, PartialEq)]
 pub struct Reference {
     pub book: u8,
     pub chapter: u32,
-    pub verse_start: Option<u32>, // None = whole chapter
-    pub verse_end: Option<u32>,   // None = single verse (or whole chapter)
+    pub verse: Option<u32>,      // None = whole chapter
+    pub end: Option<(u32, u32)>, // last (chapter, verse) of a range; None = single verse or chapter
 }
 
-/// "1 Cor." -> "1cor", so spacing, dots and case don't matter.
+/// "1 Cor." -> "1cor", "Asomafoɔ" -> "asomafoo": spacing, dots, case, ɛ and ɔ don't matter.
 fn normalize(name: &str) -> String {
-    name.chars().filter(|c| !c.is_whitespace() && *c != '.').flat_map(char::to_lowercase).collect()
+    name.chars()
+        .filter(|c| !c.is_whitespace() && *c != '.')
+        .flat_map(char::to_lowercase)
+        .map(|c| match c { 'ɛ' => 'e', 'ɔ' => 'o', _ => c })
+        .collect()
 }
 
-/// Exact match wins; otherwise the first book (in Bible order) whose name starts with the input.
+/// An exact name wins ("Nnwom" = Psalms even though "Nnwom Mu Dwom" starts with it);
+/// otherwise the first book (English before Twi, Bible order) whose name starts with the input.
 pub fn find_book(name: &str) -> Option<u8> {
     let input = normalize(name);
     if input.is_empty() {
         return None;
     }
-    // Every (name, number) pair: the 66 English names, then the aliases.
-    let all: Vec<(String, u8)> = BOOKS.iter().enumerate()
-        .map(|(i, b)| (normalize(b), i as u8 + 1))
-        .chain(ALIASES.iter().map(|(a, n)| (normalize(a), *n)))
-        .collect();
-    all.iter().find(|(n, _)| *n == input)
-        .or_else(|| all.iter().find(|(n, _)| n.starts_with(&input)))
+    NAMES.iter().find(|(n, _)| *n == input)
+        .or_else(|| NAMES.iter().find(|(n, _)| n.starts_with(&input)))
         .map(|(_, num)| *num)
 }
 
-// shortcut: no cross-chapter ranges ("John 3:16-4:2") or verse lists ("3:16,18"); add when operators ask.
+// shortcut: no verse lists ("John 3:16,18"); add when operators ask.
 pub fn parse(input: &str) -> Option<Reference> {
-    // The last space separates the book ("1 Cor") from the numbers ("13:4-7").
-    let (book, numbers) = input.trim().rsplit_once(' ')?;
-    let book = find_book(book)?;
-    let (chapter, verses) = match numbers.split_once(':') {
-        Some((c, v)) => (c, Some(v)),
-        None => (numbers, None),
+    // The trailing words made only of digits, ':' and '-' are the numbers; the rest is the book.
+    let words: Vec<&str> = input.split_whitespace().collect();
+    let is_number = |w: &str| w.chars().all(|c| c.is_ascii_digit() || c == ':' || c == '-');
+    let book_words = words.len() - words.iter().rev().take_while(|w| is_number(w)).count();
+    let book = find_book(&words[..book_words].join(" "))?;
+
+    // "3 16 - 18" -> "3:16-18": glue around - and :, then a remaining space separates chapter and verse.
+    let numbers = words[book_words..].join(" ")
+        .replace(" -", "-").replace("- ", "-").replace(" :", ":").replace(": ", ":")
+        .replacen(' ', ":", 1);
+
+    let (start, end) = match numbers.split_once('-') {
+        Some((s, e)) => (s, Some(e)),
+        None => (numbers.as_str(), None),
     };
-    let chapter: u32 = chapter.parse().ok()?;
-    let (verse_start, verse_end) = match verses {
-        None => (None, None),
-        Some(v) => match v.split_once('-') {
-            None => (Some(v.parse().ok()?), None),
-            Some((a, b)) => {
-                let (a, b): (u32, u32) = (a.parse().ok()?, b.parse().ok()?);
-                if b < a {
-                    return None;
-                }
-                (Some(a), Some(b))
+    let (chapter, verse) = match start.split_once(':') {
+        Some((c, v)) => (c.parse().ok()?, Some(v.parse().ok()?)),
+        None => (start.parse().ok()?, None),
+    };
+    let end = match (verse, end) {
+        (_, None) => None,
+        (None, Some(_)) => return None, // chapter ranges ("John 3-4") aren't supported
+        (Some(v), Some(e)) => {
+            let end = match e.split_once(':') {
+                Some((c, v)) => (c.parse().ok()?, v.parse().ok()?), // "3:16-4:2"
+                None => (chapter, e.parse().ok()?),                 // "3:16-18"
+            };
+            if end < (chapter, v) {
+                return None;
             }
-        },
+            Some(end)
+        }
     };
-    Some(Reference { book, chapter, verse_start, verse_end })
+    Some(Reference { book, chapter, verse, end })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn r(book: u8, chapter: u32, start: Option<u32>, end: Option<u32>) -> Option<Reference> {
-        Some(Reference { book, chapter, verse_start: start, verse_end: end })
+    fn r(book: u8, chapter: u32, verse: Option<u32>, end: Option<(u32, u32)>) -> Option<Reference> {
+        Some(Reference { book, chapter, verse, end })
     }
 
     #[test]
     fn parses_the_required_forms() {
         assert_eq!(parse("John 3:16"), r(43, 3, Some(16), None));
-        assert_eq!(parse("Jn 3:16-18"), r(43, 3, Some(16), Some(18)));
+        assert_eq!(parse("Jn 3:16-18"), r(43, 3, Some(16), Some((3, 18))));
         assert_eq!(parse("1 Cor 13"), r(46, 13, None, None));
         assert_eq!(parse("Yohane 3:16"), r(43, 3, Some(16), None));
     }
@@ -102,12 +131,54 @@ mod tests {
     }
 
     #[test]
+    fn space_instead_of_colon() {
+        assert_eq!(parse("john 3 16"), r(43, 3, Some(16), None));
+        assert_eq!(parse("1 cor 13 4 - 7"), r(46, 13, Some(4), Some((13, 7))));
+        assert_eq!(parse("John 3:16 - 18"), r(43, 3, Some(16), Some((3, 18))));
+    }
+
+    #[test]
+    fn cross_chapter_ranges() {
+        assert_eq!(parse("John 3:16-4:2"), r(43, 3, Some(16), Some((4, 2))));
+        assert_eq!(parse("John 4:2-3:16"), None);
+    }
+
+    #[test]
+    fn twi_names() {
+        assert_eq!(parse("Asomafoo 2:1"), r(44, 2, Some(1), None));
+        assert_eq!(parse("Asomafoɔ 2:1"), r(44, 2, Some(1), None));
+        assert_eq!(parse("Nnwom Mu Dwom 1:1"), r(22, 1, Some(1), None));
+        assert_eq!(parse("Nnwom 23"), r(19, 23, None, None));
+        assert_eq!(parse("3 Yohane 1:4"), r(64, 1, Some(4), None));
+        assert_eq!(parse("1 Mose 1:1"), r(1, 1, Some(1), None));
+        assert_eq!(parse("Mmebusem 3:5"), r(20, 3, Some(5), None));
+        assert_eq!(parse("ƐSRA 1:1"), r(15, 1, Some(1), None));
+        assert_eq!(parse("Mose 1:1"), None); // ambiguous: which of the five?
+    }
+
+    #[test]
+    fn twi_table_matches_english_order() {
+        let rows: Vec<&str> = TWI_CSV.lines().skip(1).collect();
+        assert_eq!(rows.len(), 66);
+        for (i, row) in rows.iter().enumerate() {
+            assert_eq!(row.split(',').next(), Some(BOOKS[i]), "row {}", i + 2);
+        }
+        // No Twi name may exactly equal a *different* book's name, or exact matching would be wrong.
+        for (name, book) in NAMES.iter() {
+            assert!(NAMES.iter().all(|(n, b)| n != name || b == book), "{name} names two books");
+        }
+    }
+
+    #[test]
     fn rejects_non_references() {
         assert_eq!(parse("Jesus wept"), None);
         assert_eq!(parse("love 3"), None);
         assert_eq!(parse("John"), None);
         assert_eq!(parse("John 3:18-16"), None);
+        assert_eq!(parse("John 3-4"), None);
         assert_eq!(parse("John x:1"), None);
+        assert_eq!(parse("John 3 16 18"), None);
+        assert_eq!(parse("3 16"), None);
         assert_eq!(parse(""), None);
     }
 }

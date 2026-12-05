@@ -1,6 +1,10 @@
-/* shortcut: Noto Sans only if installed (Segoe UI fallback also has ɛ/ɔ); bundle the font before Twi Bibles ship. */
+/* Bundled so ɛ and ɔ render the same on every PC. Licence: fonts/OFL.txt */
+@font-face {
+  font-family: 'Noto Sans';
+  src: url('./fonts/NotoSans-Regular.ttf') format('truetype');
+}
 :root {
-  font-family: 'Noto Sans', 'Segoe UI', sans-serif;
+  font-family: 'Noto Sans', sans-serif;
   color: #eee;
   background: #1b1b1f;
 }
@@ -28,3 +32,12 @@ h2 { font-size: .9rem; text-transform: uppercase; color: #aaa; margin: .5rem 0 0
 .live { height: 100vh; background: #000; color: #fff; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 5vw; text-align: center; }
 .live p { font-size: 5vw; line-height: 1.3; margin: 0 0 2vw; }
 .live small { font-size: 2.5vw; color: #ccc; }
+.keys { color: #888; font-size: .85rem; margin: 0; }
+
+.stage { height: 100vh; background: #000; color: #fff; display: grid; grid-template-rows: auto 3fr 2fr; gap: 2vh; padding: 3vh 4vw; }
+.stage time { justify-self: end; font-size: 6vh; color: #ffd75e; }
+.stage section { overflow: hidden; }
+.stage small { display: block; font-size: 3.5vh; color: #9cf; }
+.stage .current p { font-size: 6vh; line-height: 1.25; margin: 1vh 0 0; }
+.stage .next { border-top: 2px solid #444; padding-top: 2vh; color: #999; }
+.stage .next p { font-size: 4vh; line-height: 1.25; margin: 1vh 0 0; }

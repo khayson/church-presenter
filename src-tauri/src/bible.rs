@@ -7,6 +7,7 @@ use std::path::Path;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Verse {
+    pub book: u8, // 1 = Genesis ... 66 = Revelation
     pub book_name: String,
     pub chapter: u32,
     pub verse: u32,
@@ -20,9 +21,10 @@ pub struct Bible {
 const COLUMNS: &str = "v.book, v.chapter, v.verse, v.text";
 
 fn to_verse(row: &Row) -> rusqlite::Result<Verse> {
-    let book: usize = row.get(0)?;
+    let book: u8 = row.get(0)?;
     Ok(Verse {
-        book_name: BOOKS[book - 1].to_string(),
+        book,
+        book_name: BOOKS[book as usize - 1].to_string(),
         chapter: row.get(1)?,
         verse: row.get(2)?,
         text: row.get(3)?,
@@ -35,17 +37,30 @@ impl Bible {
         Ok(Bible { conn })
     }
 
-    /// A single verse, a range, or a whole chapter, depending on the reference.
+    /// A single verse, a range (possibly across chapters), or a whole chapter.
     pub fn passage(&self, r: &Reference) -> rusqlite::Result<Vec<Verse>> {
-        let start = r.verse_start.unwrap_or(1);
-        let end = r.verse_end.or(r.verse_start).unwrap_or(u32::MAX);
+        let start = (r.chapter, r.verse.unwrap_or(0));
+        let end = r.end.unwrap_or((r.chapter, r.verse.unwrap_or(u32::MAX)));
+        // (a, b) >= (c, d) compares chapter first, then verse: SQLite "row values".
         let mut stmt = self.conn.prepare(&format!(
             "SELECT {COLUMNS} FROM verses v
-             WHERE v.book = ?1 AND v.chapter = ?2 AND v.verse BETWEEN ?3 AND ?4 ORDER BY v.verse"
+             WHERE v.book = ?1 AND (v.chapter, v.verse) >= (?2, ?3) AND (v.chapter, v.verse) <= (?4, ?5)
+             ORDER BY v.chapter, v.verse"
         ))?;
         // query_map runs the query and converts each row; collect stops at the first error.
-        let rows = stmt.query_map((r.book, r.chapter, start, end), to_verse)?;
+        let rows = stmt.query_map((r.book, start.0, start.1, end.0, end.1), to_verse)?;
         rows.collect()
+    }
+
+    /// The verse after (or before) `v` in Bible order, crossing chapters and books. None at either end.
+    pub fn adjacent(&self, v: &Verse, forward: bool) -> rusqlite::Result<Option<Verse>> {
+        let (cmp, order) = if forward { (">", "ASC") } else { ("<", "DESC") };
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT {COLUMNS} FROM verses v WHERE (v.book, v.chapter, v.verse) {cmp} (?1, ?2, ?3)
+             ORDER BY v.book {order}, v.chapter {order}, v.verse {order} LIMIT 1"
+        ))?;
+        // .next() takes the first row if there is one; transpose turns Option<Result> into Result<Option>.
+        stmt.query_map((v.book, v.chapter, v.verse), to_verse)?.next().transpose()
     }
 
     /// Full-text search, best matches first. Every word must appear in the verse.
@@ -80,6 +95,8 @@ mod tests {
                (43, 3, 16, 'For God so loved the world, that he gave his only begotten Son.'),
                (43, 3, 17, 'For God sent not his Son into the world to condemn the world.'),
                (43, 3, 18, 'He that believeth on him is not condemned.'),
+               (43, 4, 1, 'When therefore the Lord knew how the Pharisees had heard.'),
+               (43, 4, 2, 'Though Jesus himself baptized not, but his disciples.'),
                (46, 13, 1, 'Though I speak with the tongues of men and of angels.');
              INSERT INTO verses_fts(verses_fts) VALUES('rebuild');",
         ).unwrap();
@@ -98,6 +115,21 @@ mod tests {
         assert_eq!(b.passage(&parse("John 3").unwrap()).unwrap().len(), 4);
         assert_eq!(refs(&b.passage(&parse("1 Cor 13").unwrap()).unwrap()), ["1 Corinthians 13:1"]);
         assert!(b.passage(&parse("John 9:99").unwrap()).unwrap().is_empty());
+        assert_eq!(refs(&b.passage(&parse("John 3:18-4:2").unwrap()).unwrap()), ["John 3:18", "John 4:1", "John 4:2"]);
+    }
+
+    #[test]
+    fn next_and_previous_verse() {
+        let b = test_bible();
+        let at = |s: &str| b.passage(&parse(s).unwrap()).unwrap().remove(0);
+        let next = |s: &str| b.adjacent(&at(s), true).unwrap().map(|v| refs(&[v])[0].clone());
+        let prev = |s: &str| b.adjacent(&at(s), false).unwrap().map(|v| refs(&[v])[0].clone());
+        assert_eq!(next("John 3:16").as_deref(), Some("John 3:17"));
+        assert_eq!(next("John 3:18").as_deref(), Some("John 4:1")); // across chapters
+        assert_eq!(next("John 4:2").as_deref(), Some("1 Corinthians 13:1")); // across books
+        assert_eq!(next("1 Cor 13:1"), None); // last verse in the file
+        assert_eq!(prev("John 4:1").as_deref(), Some("John 3:18"));
+        assert_eq!(prev("John 3:15"), None);
     }
 
     #[test]
