@@ -37,13 +37,10 @@ impl Bible {
         Ok(Bible { conn })
     }
 
-    /// The books this translation has, in order: number, name, and number of chapters.
-    pub fn books(&self) -> rusqlite::Result<Vec<(u8, String, u32)>> {
+    /// The books this translation has, in order: number and number of chapters.
+    pub fn books(&self) -> rusqlite::Result<Vec<(u8, u32)>> {
         let mut stmt = self.conn.prepare("SELECT book, MAX(chapter) FROM verses GROUP BY book ORDER BY book")?;
-        let rows = stmt.query_map([], |row| {
-            let book: u8 = row.get(0)?;
-            Ok((book, BOOKS[book as usize - 1].to_string(), row.get(1)?))
-        })?;
+        let rows = stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
         rows.collect()
     }
 
@@ -73,7 +70,7 @@ impl Bible {
         stmt.query_map((v.book, v.chapter, v.verse), to_verse)?.next().transpose()
     }
 
-    /// Full-text search, best matches first. Every word must appear in the verse.
+    /// Full-text search, best matches first. Every word must appear in the verse; the last may be half typed.
     pub fn search(&self, query: &str, limit: u32) -> rusqlite::Result<Vec<Verse>> {
         // Quote each word so FTS5 syntax characters typed by the operator can't break the query.
         let fts_query: Vec<String> = query.split_whitespace()
@@ -86,7 +83,7 @@ impl Bible {
             "SELECT {COLUMNS} FROM verses_fts JOIN verses v ON v.rowid = verses_fts.rowid
              WHERE verses_fts MATCH ?1 ORDER BY rank LIMIT ?2"
         ))?;
-        let rows = stmt.query_map((fts_query.join(" "), limit), to_verse)?;
+        let rows = stmt.query_map((fts_query.join(" ") + "*", limit), to_verse)?;
         rows.collect()
     }
 }
@@ -130,7 +127,7 @@ mod tests {
 
     #[test]
     fn lists_only_the_books_it_has() {
-        assert_eq!(test_bible().books().unwrap(), [(43, "John".to_string(), 4), (46, "1 Corinthians".to_string(), 13)]);
+        assert_eq!(test_bible().books().unwrap(), [(43, 4), (46, 13)]);
     }
 
     #[test]
@@ -151,6 +148,7 @@ mod tests {
     fn full_text_search() {
         let b = test_bible();
         assert_eq!(refs(&b.search("loved world", 10).unwrap()), ["John 3:16"]);
+        assert_eq!(refs(&b.search("god lov", 10).unwrap()), ["John 3:16"]); // half-typed last word
         assert_eq!(b.search("world", 10).unwrap().len(), 2);
         assert_eq!(b.search("world", 1).unwrap().len(), 1);
         assert!(b.search("   ", 10).unwrap().is_empty());

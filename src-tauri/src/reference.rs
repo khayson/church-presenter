@@ -1,6 +1,7 @@
 //! Parses references like "John 3:16", "Jn 3:16-18", "1 Cor 13", "john 3 16",
 //! "John 3:16-4:2" and Asante Twi names like "Yohane 3:16" or "Asomafoo 2:1".
 
+use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
 /// Canonical English book names; index + 1 is the book number stored in the database.
@@ -70,6 +71,25 @@ pub fn find_book(name: &str) -> Option<u8> {
     NAMES.iter().find(|(n, _)| *n == input)
         .or_else(|| NAMES.iter().find(|(n, _)| n.starts_with(&input)))
         .map(|(_, num)| *num)
+}
+
+/// Every book with a name that starts with the input, in Bible order. The number may be left out: "Cor" finds both letters.
+pub fn matching_books(name: &str) -> Vec<u8> {
+    let input = normalize(name);
+    if input.is_empty() {
+        return Vec::new();
+    }
+    let matches = |n: &str| n.starts_with(&input) || n.trim_start_matches(|c: char| c.is_ascii_digit()).starts_with(&input);
+    // A BTreeSet keeps each book once, in order.
+    let books: BTreeSet<u8> = NAMES.iter().filter(|(n, _)| matches(n)).map(|(_, book)| *book).collect();
+    books.into_iter().collect()
+}
+
+/// The book's name in English, Asante Twi and Fante.
+pub fn names(book: u8) -> [&'static str; 3] {
+    let row = book as usize; // row 0 of each file is the heading
+    let local = |file: &'static str| file.lines().nth(row).and_then(|line| line.split(',').nth(1)).unwrap_or(BOOKS[row - 1]);
+    [BOOKS[row - 1], local(NAME_FILES[0]), local(NAME_FILES[1])]
 }
 
 /// One reference per comma-separated part: "John 3:16,18" -> [John 3:16, John 3:18].
@@ -214,6 +234,23 @@ mod tests {
         for (name, book) in NAMES.iter() {
             assert!(NAMES.iter().all(|(n, b)| n != name || b == book), "{name} names two books");
         }
+    }
+
+    #[test]
+    fn finds_books_while_typing() {
+        assert_eq!(matching_books("joh"), [43, 62, 63, 64]);
+        assert_eq!(matching_books("Yoh"), [43, 62, 63, 64]);
+        assert_eq!(matching_books("1 co"), [46]);
+        assert_eq!(matching_books("nyikyere"), [66]);
+        assert!(matching_books("loved").is_empty());
+        assert!(matching_books(" ").is_empty());
+    }
+
+    #[test]
+    fn names_in_three_languages() {
+        assert_eq!(names(1), ["Genesis", "1 Mose", "Gyenesis"]);
+        assert_eq!(names(44), ["Acts", "Asomafoɔ", "Ndwuma"]);
+        assert_eq!(names(66), ["Revelation", "Adiyisɛm", "Nyikyerɛ"]);
     }
 
     #[test]

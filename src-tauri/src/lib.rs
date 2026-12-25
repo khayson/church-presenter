@@ -60,25 +60,33 @@ struct AppState {
 struct SearchResult {
     passage: bool, // true when the query was a reference: the verses read in order as one passage
     verses: Vec<Verse>,
+    books: Vec<u8>, // books whose name starts with the query, for a reference that is still being typed
 }
 
 /// A reference ("John 3:16", "John 3:16,18") is looked up directly; anything else is a full-text search.
-#[tauri::command]
+/// (async) runs it off the main thread, so searching on every key press never freezes the windows.
+#[tauri::command(async)]
 fn search(query: String, state: State<AppState>) -> Result<SearchResult, String> {
     let bible = state.bible.lock().unwrap();
     let result = match reference::parse(&query) {
         // Look up each part of "John 3:16,18"; collect stops at the first error, concat joins the parts.
         Some(refs) => refs.iter().map(|r| bible.passage(r)).collect::<Result<Vec<_>, _>>()
-            .map(|v| SearchResult { passage: true, verses: v.concat() }),
-        None => bible.search(&query, 100).map(|verses| SearchResult { passage: false, verses }),
+            .map(|v| SearchResult { passage: true, verses: v.concat(), books: Vec::new() }),
+        None => {
+            let books = reference::matching_books(&query);
+            // One letter matches almost every verse, so it only looks for books.
+            let verses = if query.trim().chars().count() < 2 { Ok(Vec::new()) } else { bible.search(&query, 100) };
+            verses.map(|verses| SearchResult { passage: false, verses, books })
+        }
     };
     result.map_err(|e| e.to_string())
 }
 
-/// The books of the open Bible (number, name, chapters), for browsing without typing.
+/// The books of the open Bible: number, names (English, Twi, Fante) and number of chapters.
 #[tauri::command]
-fn books(state: State<AppState>) -> Result<Vec<(u8, String, u32)>, String> {
-    state.bible.lock().unwrap().books().map_err(|e| e.to_string())
+fn books(state: State<AppState>) -> Result<Vec<(u8, [&'static str; 3], u32)>, String> {
+    let books = state.bible.lock().unwrap().books().map_err(|e| e.to_string())?;
+    Ok(books.into_iter().map(|(book, chapters)| (book, reference::names(book), chapters)).collect())
 }
 
 /// The next (forward = true) or previous verse in Bible order; lets a live passage run past its last verse.
