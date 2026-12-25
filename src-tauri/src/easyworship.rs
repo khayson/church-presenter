@@ -34,7 +34,7 @@ fn read_databases(songs_db: &Path, words_db: &Path) -> rusqlite::Result<Vec<Song
         }
         let title = title.unwrap_or_default().trim().to_string();
         let title = if title.is_empty() { "Untitled song".to_string() } else { title };
-        songs.push(Song { id: 0, title, lyrics: text });
+        songs.push(Song { id: 0, title, lyrics: text, theme: None });
     }
     Ok(songs)
 }

@@ -59,6 +59,7 @@ struct Output {
 struct AppState {
     bibles: Mutex<Vec<Bible>>, // never empty; English first
     songs: Mutex<Songs>,
+    texts: Mutex<Songs>, // announcements and other typed slides
     sermons: Mutex<Sermons>,
     output: Mutex<Output>,
     speech: Mutex<Option<Speech>>, // running only while the operator listens
@@ -212,22 +213,28 @@ fn import_easyworship(path: String, state: State<AppState>) -> Result<(usize, us
     Ok((found.len(), added))
 }
 
-#[tauri::command]
-fn list_songs(query: String, state: State<AppState>) -> Result<Vec<Song>, String> {
-    state.songs.lock().unwrap().list(&query).map_err(|e| e.to_string())
+/// The library for a kind of item: "song", or "text" for announcements.
+/// 'a says the library lives as long as the state it is borrowed from.
+fn library<'a>(kind: &str, state: &'a State<AppState>) -> &'a Mutex<Songs> {
+    if kind == "text" { &state.texts } else { &state.songs }
 }
 
 #[tauri::command]
-fn save_song(song: Song, state: State<AppState>) -> Result<i64, String> {
+fn list_songs(kind: String, query: String, state: State<AppState>) -> Result<Vec<Song>, String> {
+    library(&kind, &state).lock().unwrap().list(&query).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn save_song(kind: String, song: Song, state: State<AppState>) -> Result<i64, String> {
     if song.title.trim().is_empty() {
-        return Err("A song needs a title.".into());
+        return Err("It needs a title.".into());
     }
-    state.songs.lock().unwrap().save(&song).map_err(|e| e.to_string())
+    library(&kind, &state).lock().unwrap().save(&song).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-fn delete_song(id: i64, state: State<AppState>) -> Result<(), String> {
-    state.songs.lock().unwrap().delete(id).map_err(|e| e.to_string())
+fn delete_song(kind: String, id: i64, state: State<AppState>) -> Result<(), String> {
+    library(&kind, &state).lock().unwrap().delete(id).map_err(|e| e.to_string())
 }
 
 /// Loads the speech model. Takes a few seconds, so it runs off the main thread.
@@ -357,9 +364,11 @@ pub fn run() {
             fs::create_dir_all(&data)?;
             let songs = Songs::open(&data.join("songs.sqlite"))
                 .map_err(|e| format!("cannot open the song library in {}: {e}", data.display()))?;
+            let texts = Songs::open(&data.join("texts.sqlite"))
+                .map_err(|e| format!("cannot open the text library in {}: {e}", data.display()))?;
             let sermons = Sermons::open(&data.join("sermons.sqlite"))
                 .map_err(|e| format!("cannot open the transcripts in {}: {e}", data.display()))?;
-            app.manage(AppState { bibles: Mutex::new(bibles), songs: Mutex::new(songs), sermons: Mutex::new(sermons), output: Mutex::new(Output::default()), speech: Mutex::new(None) });
+            app.manage(AppState { bibles: Mutex::new(bibles), songs: Mutex::new(songs), texts: Mutex::new(texts), sermons: Mutex::new(sermons), output: Mutex::new(Output::default()), speech: Mutex::new(None) });
 
             // Both outputs start hidden; the operator window places them (place_output) once it knows the saved choice.
             for (label, title) in OUTPUTS {

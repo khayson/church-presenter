@@ -1,11 +1,13 @@
 // Run with `npm test` (Node runs TypeScript directly).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { songItem, textItem, mediaItem, isVideo, scriptureItem, fit, parseSchedule, scheduleText, placement } from '../src/types.ts'
+import { blocks, nameSlide, splitSlides, songItem, textItem, mediaItem, isVideo, scriptureItem, fit, parseSchedule, scheduleText, placement } from '../src/types.ts'
+
+const words = (title: string, lyrics: string, id = 0) => ({ id, title, lyrics, theme: null })
 
 test('song sections become slides, named by their first line', () => {
-  const item = songItem({ id: 7, title: 'Amazing Grace', lyrics:
-    'Verse 1\nAmazing grace\nhow sweet the sound\n\n[Chorus]\nMy chains are gone\n\n\nPre-chorus:\nOh\n\nNo label here\nsecond line' })
+  const item = songItem(words('Amazing Grace',
+    'Verse 1\nAmazing grace\nhow sweet the sound\n\n[Chorus]\nMy chains are gone\n\n\nPre-chorus:\nOh\n\nNo label here\nsecond line', 7))
   assert.equal(item.kind, 'song')
   assert.equal(item.song, 7)
   assert.deepEqual(item.slides.map((s) => s.label), ['Verse 1', 'Chorus', 'Pre-chorus', undefined])
@@ -14,18 +16,47 @@ test('song sections become slides, named by their first line', () => {
 })
 
 test('a lone word like "Chorus" with nothing under it is sung, not a label', () => {
-  assert.deepEqual(songItem({ id: 0, title: '', lyrics: 'Chorus' }).slides, [{ text: 'Chorus', caption: '', label: undefined }])
-  assert.equal(songItem({ id: 0, title: ' ', lyrics: '' }).title, 'Untitled song')
+  assert.deepEqual(songItem(words('', 'Chorus', 0)).slides, [{ text: 'Chorus', caption: '', label: undefined }])
+  assert.equal(songItem(words(' ', '', 0)).title, 'Untitled song')
 })
 
 test('Windows line endings split the same way', () => {
-  assert.equal(songItem({ id: 0, title: 'x', lyrics: 'Verse 1\r\nYɛda wo ase\r\n\r\nChorus\r\nƆsoro' }).slides.length, 2)
+  assert.equal(songItem(words('x', 'Verse 1\r\nYɛda wo ase\r\n\r\nChorus\r\nƆsoro', 0)).slides.length, 2)
 })
 
 test('text items split on blank lines and default their title', () => {
-  const item = textItem('', 'Youth meeting\n\n  \nHarvest')
+  const item = textItem(words('', 'Youth meeting\n\n  \nHarvest'))
   assert.equal(item.title, 'Announcement')
   assert.deepEqual(item.slides.map((s) => s.text), ['Youth meeting', 'Harvest'])
+})
+
+test('each slide knows where its words are, so a click on it can put the cursor there', () => {
+  const body = '\n Verse 1\r\nYɛda wo ase\r\n\r\n\n  Harvest  \n'
+  assert.deepEqual(blocks(body).map((b) => body.slice(b.start, b.end)), ['Verse 1\r\nYɛda wo ase', 'Harvest'])
+  assert.deepEqual(blocks(' \n\n '), [])
+})
+
+test('section buttons name the slide the cursor is in, or start the next one', () => {
+  const press = (body: string, cursor: number, section: string) => {
+    const { at, insert } = nameSlide(body, cursor, section)
+    return body.slice(0, at) + insert + body.slice(at)
+  }
+  assert.equal(press('', 0, 'Verse'), 'Verse 1\n')
+  assert.equal(press('one\ntwo\n\nthree', 6, 'Verse'), 'Verse 1\none\ntwo\n\nthree')
+  assert.equal(press('Verse 1\none\n\ntwo', 15, 'Verse'), 'Verse 1\none\n\nVerse 2\ntwo')
+  assert.equal(press('Verse 1\none', 11, 'Chorus'), 'Verse 1\none\n\nChorus\n')
+  assert.equal(press('Verse 1\none\n\n', 13, 'Verse'), 'Verse 1\none\n\nVerse 2\n')
+  assert.equal(press('Verse 1\none\n', 12, 'Bridge'), 'Verse 1\none\n\nBridge\n')
+})
+
+test('long slides are cut, and every part of a verse keeps its name', () => {
+  assert.equal(splitSlides('song', 'Verse 1\na\nb\nc\n\nd', 2), 'Verse 1\na\nb\n\nVerse 1\nc\n\nd')
+  assert.equal(splitSlides('text', 'Ending\na\nb', 2), 'Ending\na\n\nb')
+})
+
+test('a song keeps its own theme', () => {
+  assert.equal(songItem({ ...words('x', 'y'), theme: 4 }).theme, 4)
+  assert.ok(!('theme' in songItem(words('x', 'y'))))
 })
 
 test('media items are one full-screen slide named after the file', () => {
@@ -51,7 +82,7 @@ test('text size: short text gets the maximum, more lines or letters get less', (
 })
 
 test('a schedule file reads back what was saved, and other files are refused', () => {
-  const items = [textItem('Notices', 'Harvest'), mediaItem('C:/a.png')]
+  const items = [textItem(words('Notices', 'Harvest')), mediaItem('C:/a.png')]
   assert.deepEqual(parseSchedule(scheduleText(items)), items)
   for (const bad of ['', 'hello', 'null', '[]', '{"items":[]}', '{"churchPresenterSchedule":1,"items":[{"kind":"song","title":"x","slides":[]}]}'])
     assert.throws(() => parseSchedule(bad), /not a Church Presenter schedule/)

@@ -1,6 +1,7 @@
 // Verse mirrors the Rust `Verse` in src-tauri/src/bible.rs, Song mirrors songs.rs; Slide and Output mirror src-tauri/src/lib.rs.
 export type Verse = { bible?: string; book: number; book_name: string; chapter: number; verse: number; text: string }
-export type Song = { id: number; title: string; lyrics: string }
+// theme: its own look, or null for the theme chosen for its kind. Announcements are kept the same way as songs.
+export type Song = { id: number; title: string; lyrics: string; theme: number | null }
 // caption is shown on the screen under the text; label is for the operator and stage only ("Chorus"); media is a file path.
 export type Slide = { text: string; caption: string; label?: string; media?: string }
 // How slides look on the projector; the fields are explained on the Rust `Theme`. size = largest text size, in % of the screen's width.
@@ -14,8 +15,9 @@ export type Output = {
 }
 
 // One entry in the schedule: a passage, a song, an announcement, a picture or a video. Its slides are shown one at a time.
-// `verses` is kept for scripture so a live passage can run on past its last verse; `song` so the library can find it again.
-export type Item = { kind: 'scripture' | 'song' | 'text' | 'media'; title: string; slides: Slide[]; verses?: Verse[]; song?: number }
+// `verses` is kept for scripture so a live passage can run on past its last verse; `song` is the number of a song or text in its library.
+export type Item = { kind: 'scripture' | 'song' | 'text' | 'media'; title: string; slides: Slide[]; verses?: Verse[]; song?: number; theme?: number }
+export type Written = 'song' | 'text' // the kinds that are typed in the editor
 
 export const ref = (v: Verse) => `${v.book_name} ${v.chapter}:${v.verse}`
 export const verseSlide = (v: Verse): Slide => ({ text: v.text, caption: ref(v) })
@@ -28,25 +30,69 @@ export function scriptureItem(verses: Verse[]): Item {
   return { kind: 'scripture', title, slides: verses.map(verseSlide), verses }
 }
 
-const blocks = (body: string) => body.split(/\n\s*\n/).map((t) => t.trim()).filter(Boolean)
+// The slides in typed words and where each one is: a blank line starts a new slide.
+export function blocks(body: string) {
+  const found: { text: string; start: number; end: number }[] = []
+  let from = 0
+  for (const part of body.split(/(\n\s*\n)/)) {
+    const text = part.trim()
+    const start = from + part.length - part.trimStart().length
+    if (text) found.push({ text, start, end: start + text.length })
+    from += part.length
+  }
+  return found
+}
 
-// An announcement or any typed text: a blank line starts a new slide.
-export function textItem(title: string, body: string): Item {
-  return { kind: 'text', title: title.trim() || 'Announcement', slides: blocks(body).map((text) => ({ text, caption: '' })) }
+const ownTheme = (song: Song) => (song.theme === null ? {} : { theme: song.theme })
+
+// An announcement or any typed text.
+export function textItem(text: Song): Item {
+  const slides = blocks(text.lyrics).map((b) => ({ text: b.text, caption: '' }))
+  return { kind: 'text', title: text.title.trim() || 'Announcement', slides, song: text.id, ...ownTheme(text) }
 }
 
 // A first line like "Chorus", "Verse 2", "[Bridge]" or "Pre-chorus:" names the section instead of being sung.
 const SECTION = /^\[?\s*((?:pre-?\s?)?chorus|verse|bridge|refrain|tag|intro|outro|ending|interlude|vamp)\s*\d*\s*\]?:?$/i
 
-// A song: a blank line starts a new slide; a section name on its own first line becomes the slide's label.
+const isNamed = (block: string) => {
+  const [first, ...rest] = block.split('\n')
+  return SECTION.test(first.trim()) && rest.length > 0
+}
+
+// A song: a section name on its own first line becomes the slide's label.
 export function songItem(song: Song): Item {
-  const slides = blocks(song.lyrics).map((block): Slide => {
+  const slides = blocks(song.lyrics).map(({ text: block }): Slide => {
     const [first, ...rest] = block.split('\n')
-    const named = SECTION.test(first.trim()) && rest.length > 0
+    const named = isNamed(block)
     const label = named ? first.trim().replace(/^\[|\]$|:$/g, '').trim() : undefined
     return { text: named ? rest.join('\n').trim() : block, caption: '', label }
   })
-  return { kind: 'song', title: song.title.trim() || 'Untitled song', slides, song: song.id }
+  return { kind: 'song', title: song.title.trim() || 'Untitled song', slides, song: song.id, ...ownTheme(song) }
+}
+
+export const writtenItem = (kind: Written, song: Song) => (kind === 'song' ? songItem(song) : textItem(song))
+
+// The Verse, Chorus and Bridge buttons: names the slide the cursor is in, or starts the next slide when it already has a name.
+export function nameSlide(lyrics: string, cursor: number, section: string): { at: number; insert: string } {
+  const all = blocks(lyrics)
+  const name = section === 'Verse' ? `Verse ${all.filter((b) => /^\[?\s*verse/i.test(b.text) && isNamed(b.text)).length + 1}` : section
+  const here = all.find((b) => b.start <= cursor && cursor <= b.end)
+  if (here && !isNamed(here.text) && !SECTION.test(here.text)) return { at: here.start, insert: name + '\n' }
+  const at = here?.end ?? cursor
+  const before = lyrics.slice(0, at)
+  const gap = !before.trim() || /\n\s*\n$/.test(before) ? '' : before.endsWith('\n') ? '\n' : '\n\n'
+  return { at, insert: gap + name + '\n' }
+}
+
+// Cuts slides that have more than `most` lines; every part of a named section keeps its name.
+export function splitSlides(kind: Written, words: string, most: number): string {
+  return blocks(words).flatMap(({ text }) => {
+    const lines = text.split('\n')
+    const name = kind === 'song' && isNamed(text) ? [lines.shift()!] : []
+    const parts: string[] = []
+    for (let i = 0; i < lines.length; i += most) parts.push([...name, ...lines.slice(i, i + most)].join('\n'))
+    return parts
+  }).join('\n\n')
 }
 
 const VIDEO = /\.(mp4|webm|mov|m4v|mkv|ogv)$/i

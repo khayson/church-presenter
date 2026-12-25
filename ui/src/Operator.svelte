@@ -2,21 +2,22 @@
   import { invoke } from '@tauri-apps/api/core'
   import { listen } from '@tauri-apps/api/event'
   import { ask, message, open, save as chooseSave } from '@tauri-apps/plugin-dialog'
+  import { tick } from 'svelte'
+  import Editor from './Editor.svelte'
   import Icon from './Icon.svelte'
   import Listen from './Listen.svelte'
   import MediaTab from './MediaTab.svelte'
   import Screen from './Screen.svelte'
   import ScriptureTab from './ScriptureTab.svelte'
   import SermonsTab from './SermonsTab.svelte'
-  import SongsTab from './SongsTab.svelte'
   import Splitter from './Splitter.svelte'
-  import TextTab from './TextTab.svelte'
   import ThemesTab from './ThemesTab.svelte'
+  import WordsTab from './WordsTab.svelte'
   import { load, save } from './store'
   import { DEFAULT_FOR, STARTERS, type ThemeFor } from './themes'
   import {
     fileName, isVideo, parseSchedule, placement, scheduleText, verseSlide,
-    type Item, type Output, type Placement, type ScreenInfo, type Theme, type Verse,
+    type Item, type Output, type Placement, type ScreenInfo, type Song, type Theme, type Verse, type Written,
   } from './types'
 
   // Flow: Library → Preview → Live. The schedule holds the service order and feeds Preview too.
@@ -31,6 +32,12 @@
   let phrasesSaved = $state(0)
   let dragFrom = -1
 
+  // The song or text in the editor. It stays open, out of sight, while writing is false.
+  let editing: { kind: Written; song: Song } | null = $state.raw(null)
+  let writing = $state(false)
+  let editingId = $state(0) // a new song gets its number when it is first saved
+  let wordsSaved = $state(0)
+
   // Projector controls, on top of whatever slide is live.
   let black = $state(false)
   let logoOn = $state(false)
@@ -42,8 +49,8 @@
 
   let themes: Theme[] = $state(load('themes', STARTERS))
   let themeFor: ThemeFor = $state(load('themeFor', DEFAULT_FOR))
-  const themeOf = (item: Item | null) =>
-    item && item.kind !== 'media' ? themes.find((t) => t.id === themeFor[item.kind as keyof ThemeFor]) ?? themes[0] : null
+  const themeOf = (item: Item | null) => !item || item.kind === 'media' ? null
+    : themes.find((t) => t.id === item.theme) ?? themes.find((t) => t.id === themeFor[item.kind as keyof ThemeFor]) ?? themes[0]
   // Live keeps the look it went live with, so editing a theme mid-service changes nothing on the projector.
   let liveTheme: Theme | null = $state.raw(null)
 
@@ -54,7 +61,7 @@
   let schedulePath: string | null = $state(load('schedulePath', null))
 
   // Section sizes in % (see Splitter.svelte); the defaults are also what a double-click resets to.
-  const DEFAULT = { main: 77, live: 46, listen: 50, library: 64, output: 52 }
+  const DEFAULT = { main: 77, live: 46, listen: 50, library: 64, output: 52, editor: 60, editorOutput: 30 }
   let layout = $state({ ...DEFAULT, ...load('desk', DEFAULT) }) // sizes saved before a section existed don't have it
   let liveView: 'list' | 'slides' = $state(load('liveView', 'list'))
   let listenOpen: boolean = $state(load('listenOpen', true))
@@ -120,6 +127,33 @@
     liveAt = at
     liveTheme = $state.snapshot(themeOf(item))
     paused = false
+  }
+
+  function edit(kind: Written, song: Song) {
+    writing = true
+    if (editing?.kind === kind && song.id && song.id === editingId) return // already open, perhaps with newer words
+    editing = { kind, song }
+    editingId = song.id
+  }
+
+  // Preview and the schedule follow what was written. What is live never changes by itself.
+  function written(item: Item, was: string, opened: Song) {
+    wordsSaved++
+    if (editing?.song === opened) editingId = item.song! // not when another one was opened meanwhile
+    if (!item.slides.length) return
+    // The title too, because a new song can get the number of one that was deleted.
+    const isOld = (i: Item | null) => i?.kind === item.kind && i.song === item.song && i.title === was
+    schedule = schedule.map((i) => (isOld(i) ? item : i))
+    if (!isOld(preview)) return
+    preview = item
+    previewAt = Math.min(previewAt, item.slides.length - 1)
+  }
+
+  // Ctrl+B: from anywhere, also in the middle of a song, to the Bible search.
+  async function findVerse() {
+    tab = 'scripture'
+    await tick()
+    document.querySelector<HTMLInputElement>('#scripture-tab input')?.select()
   }
 
   // Automatic projection. A verse of the passage that is up only moves to its slide, so reading along follows by itself.
@@ -249,6 +283,8 @@
   // Inside a control that uses them itself, arrows and Ctrl+Enter keep their normal job; Esc still clears.
   function onkeydown(e: KeyboardEvent) {
     if (designer.open) return // Esc closes the theme designer; nothing typed there may reach the projector
+    if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'b') { e.preventDefault(); return findVerse() }
+    if ((e.target as HTMLElement).closest?.('.editor')) return // nor anything pressed while writing a song, Esc included
     const typing = (e.target as HTMLElement).matches?.('textarea, select, input[type=range], input[type=color]')
     if (e.key === 'Enter' && e.ctrlKey && !typing) goLive()
     else if (e.key === 'Escape' && !(e.target as HTMLElement).closest?.('[popover]')) clear() // Esc in the alert box only closes it
@@ -274,7 +310,7 @@
   </label>
 {/snippet}
 
-<main class="operator" style:--main="{layout.main}%" style:--live="{layout.live}%" style:--listen="{layout.listen}%" style:--library="{layout.library}%" style:--output="{layout.output}%">
+<main class="operator" class:writing style:--main="{writing ? layout.editor : layout.main}%" style:--live="{layout.live}%" style:--listen="{layout.listen}%" style:--library="{layout.library}%" style:--output="{writing ? layout.editorOutput : layout.output}%">
   <header class="topbar">
     <div class="tabs" role="tablist" aria-label="Library">
       {#each tabs as [kind, name]}
@@ -366,9 +402,9 @@
       <div class="bench">
         <section class="library panel" aria-label="Library">
           <!-- Hidden instead of removed so each tab keeps its search and typed text. -->
-          <div class="pane" hidden={tab !== 'scripture'}><ScriptureTab onshow={show} onlive={goLive} liveVerse={live?.verses?.[liveAt] ?? null} /></div>
-          <div class="pane" hidden={tab !== 'song'}><SongsTab onshow={show} onlive={goLive} /></div>
-          <div class="pane" hidden={tab !== 'text'}><TextTab onshow={show} /></div>
+          <div class="pane" id="scripture-tab" hidden={tab !== 'scripture'}><ScriptureTab onshow={show} onlive={goLive} liveVerse={live?.verses?.[liveAt] ?? null} /></div>
+          <div class="pane" hidden={tab !== 'song'}><WordsTab kind="song" saved={wordsSaved} editing={editing?.kind === 'song' ? editingId : 0} onshow={show} onlive={goLive} onedit={(s) => edit('song', s)} /></div>
+          <div class="pane" hidden={tab !== 'text'}><WordsTab kind="text" saved={wordsSaved} editing={editing?.kind === 'text' ? editingId : 0} onshow={show} onlive={goLive} onedit={(s) => edit('text', s)} /></div>
           <div class="pane" hidden={tab !== 'media'}><MediaTab onshow={show} onlive={goLive} onlogo={(p) => { logo = p; logoOn = false }} /></div>
           <div class="pane" hidden={tab !== 'sermons'}><SermonsTab active={tab === 'sermons'} saved={phrasesSaved} /></div>
         </section>
@@ -399,7 +435,9 @@
       </div>
     </div>
 
-    <Splitter bind:value={layout.main} min={60} max={86} reset={DEFAULT.main} label="Resize the right side" />
+    <!-- The right side has its own sizes while the editor is open, because writing needs more room than the schedule. -->
+    {#if writing}<Splitter bind:value={layout.editor} min={40} max={75} reset={DEFAULT.editor} label="Resize the editor" />
+    {:else}<Splitter bind:value={layout.main} min={60} max={86} reset={DEFAULT.main} label="Resize the right side" />{/if}
 
     <div class="side">
       <section class="panel output" aria-labelledby="out-h">
@@ -421,9 +459,18 @@
         </div>
       </section>
 
-      <Splitter bind:value={layout.output} min={25} max={80} reset={DEFAULT.output} rows label="Resize the schedule" />
+      {#if writing}<Splitter bind:value={layout.editorOutput} min={20} max={60} reset={DEFAULT.editorOutput} rows label="Resize the output" />
+      {:else}<Splitter bind:value={layout.output} min={25} max={80} reset={DEFAULT.output} rows label="Resize the schedule" />{/if}
 
-      <section class="schedule panel" aria-labelledby="sched-h">
+      {#if editing}
+        <div class="editor-box" hidden={!writing}>
+          {#key editing}
+            <Editor {...editing} {themes} {themeOf} onshow={show} onsaved={written} onclose={() => (writing = false)}
+                    ondeleted={() => { writing = false; editing = null; editingId = 0; wordsSaved++ }} />
+          {/key}
+        </div>
+      {/if}
+      <section class="schedule panel" aria-labelledby="sched-h" hidden={writing}>
         <header class="head">
           <h2 id="sched-h">{schedulePath ? fileName(schedulePath).replace(/\.schedule$/, '') : 'Schedule'}</h2>
           <span class="muted" role="status">{savedNote ? 'Saved' : ''}</span>
@@ -433,6 +480,7 @@
           <button onclick={openSchedule}>Open</button>
           <button disabled={!schedule.length} onclick={() => saveSchedule()}>Save</button>
           <button disabled={!schedule.length} onclick={() => saveSchedule(true)}>Save as</button>
+          {#if editing}<button onclick={() => (writing = true)}><Icon name="edit" size={16} />Back to the editor</button>{/if}
         </div>
         <ol class="list">
           {#each schedule as item, i (item)}
