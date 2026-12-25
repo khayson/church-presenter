@@ -23,6 +23,7 @@
   let previewAt = $state(0)
   let live: Item | null = $state.raw(null)
   let liveAt = $state(0)
+  let shown: Item[] = $state.raw([]) // what was live earlier in this service, newest first
   type Tab = Item['kind'] | 'themes'
   let tab: Tab = $state('scripture')
   let dragFrom = -1
@@ -50,11 +51,11 @@
   let schedulePath: string | null = $state(load('schedulePath', null))
 
   // Section sizes in % (see Splitter.svelte); the defaults are also what a double-click resets to.
-  const DEFAULT = { left: 20, top: 58, split: 50 }
-  let layout = $state(load('layout', DEFAULT))
+  const DEFAULT = { main: 77, live: 46, library: 64, output: 52 }
+  let layout = $state(load('desk', DEFAULT))
 
   $effect(() => save('schedule', schedule))
-  $effect(() => save('layout', layout))
+  $effect(() => save('desk', layout))
   $effect(() => save('logo', logo))
   $effect(() => save('schedulePath', schedulePath))
   $effect(() => save('themes', themes))
@@ -106,14 +107,23 @@
 
   function goLive(item = preview, at = previewAt) {
     if (!item?.slides.length) return // never blank the projector just because nothing is in Preview
+    if (live !== item) remember()
+    shown = shown.filter((s) => !same(s, item))
     live = item
     liveAt = at
     liveTheme = $state.snapshot(themeOf(item))
     paused = false
   }
 
+  const same = (a: Item, b: Item) => a.kind === b.kind && a.title === b.title
+  function remember() {
+    const was = live
+    if (was) shown = [was, ...shown.filter((s) => !same(s, was))].slice(0, 20)
+  }
+
   // Esc: takes the slide off and lifts black and logo. The alert stays until it is hidden on purpose.
   function clear() {
+    remember()
     live = null
     black = false
     logoOn = false
@@ -259,21 +269,18 @@
   </label>
 {/snippet}
 
-<main class="operator" style:--left="{layout.left}%" style:--top="{layout.top}%" style:--split="{layout.split}%">
-  <!-- The tally bar: red across the whole window whenever the congregation can see something. -->
-  <header class="tally" class:onair={showing}>
-    <p class="state" role="status">
-      {#if placed.live === 'off'}<strong>Projector is off</strong>
-      {:else if black}<strong>Projector is black</strong>
-      {:else if logoOn}<strong>On screen</strong><span>Logo</span>
-      {:else if live}<strong>On screen</strong><span>{live.title}</span>
-      {:else}<strong>Nothing on screen</strong>{/if}
-    </p>
+<main class="operator" style:--main="{layout.main}%" style:--live="{layout.live}%" style:--library="{layout.library}%" style:--output="{layout.output}%">
+  <header class="topbar">
+    <div class="tabs" role="tablist" aria-label="Library">
+      {#each tabs as [kind, name]}
+        <button role="tab" aria-selected={tab === kind} onclick={() => (tab = kind)}>{name}</button>
+      {/each}
+    </div>
     <div class="outputs" role="group" aria-label="Projector controls">
-      <button aria-label="Alert" popovertarget="alert-pop" aria-pressed={!!alert}><Icon name="alert" /><span class="txt">Alert</span></button>
-      <button aria-label="Logo" onclick={toggleLogo} aria-pressed={logoOn} title={logo ? 'Show the logo instead of the slide' : 'Choose a logo picture'}><Icon name="logo" /><span class="txt">Logo</span></button>
-      <button aria-label="Black" onclick={() => (black = !black)} aria-pressed={black} title="Turn the projector black without losing your place"><Icon name="black" /><span class="txt">Black</span></button>
+      <button onclick={() => (black = !black)} aria-label="Black" aria-pressed={black} title="Turn the projector black without losing your place"><Icon name="black" /><span class="txt">Black</span></button>
       <button disabled={!live && !black && !logoOn} aria-label="Clear" onclick={clear} title="Take everything off the screen (Esc)"><Icon name="clear" /><span class="txt">Clear</span></button>
+      <button aria-label="Logo" onclick={toggleLogo} aria-pressed={logoOn} title={logo ? 'Show the logo instead of the slide' : 'Choose a logo picture'}><Icon name="logo" /><span class="txt">Logo</span></button>
+      <button aria-label="Alert" popovertarget="alert-pop" aria-pressed={!!alert}><Icon name="alert" /><span class="txt">Alert</span></button>
       <button aria-label="Screens" popovertarget="screens-pop" onclick={findScreens}><Icon name="monitor" /><span class="txt">Screens</span></button>
     </div>
     <form id="alert-pop" class="popover" popover onsubmit={showAlert}>
@@ -293,92 +300,124 @@
   </header>
 
   <div class="body">
-    <section class="schedule panel" aria-labelledby="sched-h">
-      <header class="head">
-        <h2 id="sched-h">{schedulePath ? fileName(schedulePath).replace(/\.schedule$/, '') : 'Schedule'}</h2>
-        <span class="muted" role="status">{savedNote ? 'Saved' : ''}</span>
-      </header>
-      <div class="files">
-        <button onclick={newSchedule}>New</button>
-        <button onclick={openSchedule}>Open</button>
-        <button disabled={!schedule.length} onclick={() => saveSchedule()}>Save</button>
-        <button disabled={!schedule.length} onclick={() => saveSchedule(true)}>Save as</button>
-      </div>
-      <ol class="list">
-        {#each schedule as item, i (item)}
-          <li class="sched" class:active={item === preview} class:onair={item === live} draggable="true"
-              ondragstart={() => (dragFrom = i)} ondragover={(e) => e.preventDefault()} ondrop={() => move(dragFrom, i)}>
-            <button class="pick" onclick={() => show(item, 0)} ondblclick={() => goLive(item, 0)} onkeydown={(e) => rowKey(e, i)}
-                    title="Click to preview, double-click to go live, Alt+↑/↓ to move">
-              <span class="num n">{i + 1}</span>
-              <span class="title">{item.title}</span>
-              <Icon name={kindIcon[item.kind]} size={16} />
-            </button>
-            <button class="remove" onclick={() => (schedule = schedule.filter((s) => s !== item))} aria-label="Remove {item.title}">
-              <Icon name="x" size={16} />
-            </button>
-          </li>
-        {:else}
-          <li class="empty">Find a song or a verse below, then press Schedule to add it to the service.</li>
-        {/each}
-      </ol>
-    </section>
-
-    <Splitter bind:value={layout.left} min={14} max={40} reset={DEFAULT.left} label="Resize the schedule" />
-
     <div class="main">
-      <div class="monitors">
+      <section class="panel monitor onair" aria-labelledby="live-h">
+        <header class="head"><h2 id="live-h">Live display</h2><span class="item-title">{live?.title ?? ''}</span></header>
+        <div class="scroll">
+          {#if live}
+            {@render slides(live, liveTheme, liveAt, (i) => (liveAt = i), (i) => (liveAt = i))}
+          {:else}
+            <p class="empty">Nothing is live. Choose something below, check it in Preview, then press Go live.</p>
+          {/if}
+          {#if shown.length}
+            <h3>Shown earlier</h3>
+            <ul class="list" aria-label="Shown earlier">
+              {#each shown as item (item)}
+                <li><button onclick={() => show(item, 0)} ondblclick={() => goLive(item, 0)} title="Click to preview, double-click to go live">
+                  <strong>{item.title}</strong> <span class="muted">{item.kind === 'media' ? '' : item.slides[0].text}</span>
+                </button></li>
+              {/each}
+            </ul>
+          {/if}
+        </div>
+      </section>
+
+      <Splitter bind:value={layout.live} min={20} max={75} reset={DEFAULT.live} rows label="Resize the live display" />
+
+      <div class="bench">
+        <section class="library panel" aria-label="Library">
+          <!-- Hidden instead of removed so each tab keeps its search and typed text. -->
+          <div class="pane" hidden={tab !== 'scripture'}><ScriptureTab onshow={show} onlive={goLive} /></div>
+          <div class="pane" hidden={tab !== 'song'}><SongsTab onshow={show} onlive={goLive} /></div>
+          <div class="pane" hidden={tab !== 'text'}><TextTab onshow={show} /></div>
+          <div class="pane" hidden={tab !== 'media'}><MediaTab onshow={show} onlive={goLive} onlogo={(p) => { logo = p; logoOn = false }} /></div>
+          <div class="pane" hidden={tab !== 'themes'}><ThemesTab bind:themes bind:themeFor /></div>
+        </section>
+
+        <Splitter bind:value={layout.library} min={35} max={80} reset={DEFAULT.library} label="Resize the library" />
+
         <section class="panel monitor preview" aria-labelledby="prev-h">
           <header class="head"><h2 id="prev-h">Preview</h2><span class="item-title">{preview?.title ?? ''}</span></header>
           {#if preview}
-            {@render slides(preview, themeOf(preview), previewAt, (i) => (previewAt = i), (i) => goLive(preview, i))}
+            <div class="scroll">
+              {@render slides(preview, themeOf(preview), previewAt, (i) => (previewAt = i), (i) => goLive(preview, i))}
+            </div>
           {:else}
-            <p class="empty">Click anything in the schedule or library to check it here first. The congregation can't see this side.</p>
+            <p class="empty">What you choose appears here first. The congregation can't see it.</p>
           {/if}
           <footer class="deck">
             <button disabled={!preview || schedule.includes(preview)} onclick={addToSchedule} title="Add to schedule"><Icon name="plus" />Schedule</button>
             <button class="go" disabled={!preview} onclick={() => goLive()} title="Ctrl+Enter">Go live</button>
           </footer>
         </section>
-
-        <Splitter bind:value={layout.split} min={25} max={75} reset={DEFAULT.split} label="Resize Preview and Live" />
-
-        <section class="panel monitor onair" aria-labelledby="live-h">
-          <header class="head"><h2 id="live-h">Live</h2><span class="item-title">{live?.title ?? ''}</span></header>
-          {#if live}
-            {@render slides(live, liveTheme, liveAt, (i) => (liveAt = i), (i) => (liveAt = i))}
-          {:else}
-            <p class="empty">Nothing is live. Press Go live, or double-click a slide in Preview.</p>
-          {/if}
-          <footer class="deck">
-            <!-- What the congregation really sees, with black, logo and alert. -->
-            <Screen slide={live?.slides[liveAt] ?? null} theme={liveTheme} {black} logo={logoOn ? logo : null} {alert} {paused} {restarts} video="muted" />
-            <div class="buttons">
-              {#if playing}
-                <button onclick={() => (paused = !paused)} aria-label={paused ? 'Play video' : 'Pause video'}><Icon name={paused ? 'play' : 'pause'} /><span class="txt">{paused ? 'Play' : 'Pause'}</span></button>
-                <button onclick={() => restarts++} aria-label="Restart video"><Icon name="restart" /><span class="txt">Restart</span></button>
-              {/if}
-              <button disabled={!live} onclick={() => step(-1)} aria-label="Previous slide" title="Previous slide (↑)"><Icon name="prev" /><span class="txt">Previous</span></button>
-              <button disabled={!live} onclick={() => step(1)} aria-label="Next slide" title="Next slide (↓)"><span class="txt">Next</span><Icon name="next" /></button>
-            </div>
-          </footer>
-        </section>
       </div>
+    </div>
 
-      <Splitter bind:value={layout.top} min={30} max={80} reset={DEFAULT.top} rows label="Resize the library" />
+    <Splitter bind:value={layout.main} min={60} max={86} reset={DEFAULT.main} label="Resize the right side" />
 
-      <section class="library panel" aria-label="Library">
-        <div class="tabs" role="tablist">
-          {#each tabs as [kind, name]}
-            <button role="tab" aria-selected={tab === kind} onclick={() => (tab = kind)}>{name}</button>
-          {/each}
+    <div class="side">
+      <!-- The tally light: this whole panel is red whenever the congregation can see something. -->
+      <section class="panel tally" class:onair={showing} aria-labelledby="out-h">
+        <header class="head">
+          <h2 id="out-h" role="status">
+            {#if placed.live === 'off'}Projector is off
+            {:else if black}Projector is black
+            {:else if logoOn}Logo on screen
+            {:else if live}On screen
+            {:else}Nothing on screen{/if}
+          </h2>
+        </header>
+        <div class="scroll">
+          <!-- What the congregation really sees, with black, logo and alert. -->
+          <Screen slide={live?.slides[liveAt] ?? null} theme={liveTheme} {black} logo={logoOn ? logo : null} {alert} {paused} {restarts} video="muted" />
+          <div class="buttons">
+            <button disabled={!live} onclick={() => step(-1)} aria-label="Previous slide" title="Previous slide (↑)"><Icon name="prev" /></button>
+            <button class="primary" disabled={!live} onclick={() => step(1)} title="Next slide (↓)">Next slide<Icon name="next" /></button>
+            {#if playing}
+              <button onclick={() => (paused = !paused)}><Icon name={paused ? 'play' : 'pause'} />{paused ? 'Play' : 'Pause'}</button>
+              <button onclick={() => restarts++}><Icon name="restart" />Restart</button>
+            {/if}
+          </div>
+          {#if live?.slides[liveAt + 1]}
+            <div class="upnext"><span>Next</span><Screen slide={live.slides[liveAt + 1]} theme={liveTheme} /></div>
+          {/if}
         </div>
-        <!-- Hidden instead of removed so each tab keeps its search and typed text. -->
-        <div class="pane" hidden={tab !== 'scripture'}><ScriptureTab onshow={show} onlive={goLive} /></div>
-        <div class="pane" hidden={tab !== 'song'}><SongsTab onshow={show} onlive={goLive} /></div>
-        <div class="pane" hidden={tab !== 'text'}><TextTab onshow={show} /></div>
-        <div class="pane" hidden={tab !== 'media'}><MediaTab onshow={show} onlive={goLive} onlogo={(p) => { logo = p; logoOn = false }} /></div>
-        <div class="pane" hidden={tab !== 'themes'}><ThemesTab bind:themes bind:themeFor /></div>
+      </section>
+
+      <Splitter bind:value={layout.output} min={25} max={80} reset={DEFAULT.output} rows label="Resize the schedule" />
+
+      <section class="schedule panel" aria-labelledby="sched-h">
+        <header class="head">
+          <h2 id="sched-h">{schedulePath ? fileName(schedulePath).replace(/\.schedule$/, '') : 'Schedule'}</h2>
+          <span class="muted" role="status">{savedNote ? 'Saved' : ''}</span>
+        </header>
+        <div class="files">
+          <button onclick={newSchedule}>New</button>
+          <button onclick={openSchedule}>Open</button>
+          <button disabled={!schedule.length} onclick={() => saveSchedule()}>Save</button>
+          <button disabled={!schedule.length} onclick={() => saveSchedule(true)}>Save as</button>
+        </div>
+        <ol class="list">
+          {#each schedule as item, i (item)}
+            <li class="sched" class:active={item === preview} class:onair={item === live} draggable="true"
+                ondragstart={() => (dragFrom = i)} ondragover={(e) => e.preventDefault()} ondrop={() => move(dragFrom, i)}>
+              <button class="pick" onclick={() => show(item, 0)} ondblclick={() => goLive(item, 0)} onkeydown={(e) => rowKey(e, i)}
+                      title="Click to preview, double-click to go live, Alt+↑/↓ to move">
+                <span class="num n">{i + 1}</span>
+                <span class="title">{item.title}</span>
+                <Icon name={kindIcon[item.kind]} size={16} />
+              </button>
+              <button class="remove" onclick={() => goLive(item, 0)} aria-label="Go live with {item.title}" title="Go live">
+                <Icon name="play" size={16} />
+              </button>
+              <button class="remove" onclick={() => (schedule = schedule.filter((s) => s !== item))} aria-label="Remove {item.title}">
+                <Icon name="x" size={16} />
+              </button>
+            </li>
+          {:else}
+            <li class="empty">Choose a song or a verse, then press Schedule to add it to the service.</li>
+          {/each}
+        </ol>
       </section>
     </div>
   </div>

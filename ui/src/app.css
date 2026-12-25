@@ -2,7 +2,7 @@
 :root {
   /* Neutral greys, like a video grading desk, so pictures and slides are judged in their true colours. Panels are divided
      by dark seams, not outlines. Red = the congregation sees it. Green = it is in Preview. Nothing else is coloured. */
-  --well: #1f1f1f; --panel: #2e2e2e; --raised: #444444; --hover: #525252; --seam: #161616;
+  --well: #111111; --panel: #202020; --raised: #373737; --hover: #474747; --row: #2b2b2b; --seam: #080808;
   --text: #f0f0f0; --muted: #b4b4b4; --red: #c4262e; --green: #23793f; --focus: #ffd34d;
   font: 17px/1.4 'Source Sans 3 Variable', 'Noto Sans Variable', sans-serif;
   color: var(--text);
@@ -20,7 +20,7 @@ button {
 }
 button:hover:not(:disabled) { background: var(--hover); }
 button:active:not(:disabled) { background: var(--seam); }
-button:disabled { color: #8c8c8c; background: #383838; cursor: default; }
+button:disabled { color: #8c8c8c; background: var(--row); cursor: default; }
 input:not([type]), textarea, select { min-height: 40px; padding: 6px 12px; background: var(--well); border: 1px solid #6b6b6b; border-radius: 4px; }
 ::placeholder { color: #9d9d9d; opacity: 1; }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
@@ -53,18 +53,20 @@ input:not([type]), textarea, select { min-height: 40px; padding: 6px 12px; backg
 @keyframes ticker { to { transform: translateX(-100%); } }
 
 /* The desk:
-   tally bar (projector controls)
-   schedule ┃ preview ┃ live      ← what's next and what's on air, side by side
-   schedule ┃ ━━━━━━━━━━━━━━━
-   schedule ┃ library (tabs)
-   Each ┃ and ━ is a Splitter; --left, --top and --split are the sizes it sets, in % of its grid. */
-.operator { display: grid; height: 100vh; grid-template-rows: auto minmax(0, 1fr); gap: 3px; }
-.body { display: grid; min-height: 0; grid-template-columns: var(--left) 3px minmax(0, 1fr); }
-.main { display: grid; min-height: 0; min-width: 0; grid-template-rows: var(--top) 3px minmax(0, 1fr); }
-.monitors { display: grid; min-height: 0; grid-template-columns: var(--split) 3px minmax(0, 1fr); }
+   top bar: library tabs, projector controls
+   live display           ┃ output (tally light)
+   ━━━━━━━━━━━━━━━━━━━    ┃ ━━━━━━━━
+   library ┃ preview      ┃ schedule
+   Each ┃ and ━ is a Splitter; --main, --live, --library and --output are the sizes it sets, in % of its grid. */
+.operator { display: grid; height: 100vh; grid-template-rows: auto minmax(0, 1fr); gap: 4px; }
+.body { display: grid; min-height: 0; grid-template-columns: var(--main) 4px minmax(0, 1fr); }
+.main, .side { display: grid; min-height: 0; min-width: 0; }
+.main { grid-template-rows: var(--live) 4px minmax(0, 1fr); }
+.side { grid-template-rows: var(--output) 4px minmax(0, 1fr); }
+.bench { display: grid; min-height: 0; grid-template-columns: var(--library) 4px minmax(0, 1fr); }
 .splitter { position: relative; z-index: 1; cursor: col-resize; touch-action: none; }
 .splitter.rows { cursor: row-resize; }
-.splitter::before { content: ''; position: absolute; inset: 0 -4px; } /* easier to grab than the 3px seam looks */
+.splitter::before { content: ''; position: absolute; inset: 0 -4px; } /* easier to grab than the 4px seam looks */
 .splitter.rows::before { inset: -4px 0; }
 .splitter:hover { background: var(--muted); }
 .splitter:focus-visible { background: var(--focus); outline: 0; }
@@ -73,16 +75,23 @@ input:not([type]), textarea, select { min-height: 40px; padding: 6px 12px; backg
 h2 { margin: 0; font-size: 17px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .item-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* Tally bar: the one loud thing on the desk. */
-.tally { container-type: inline-size; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 6px 6px 6px 12px; background: var(--panel); }
+.scroll { flex: 1; min-height: 0; overflow-y: auto; }
+
+.topbar { container-type: inline-size; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 6px; background: var(--panel); }
+/* The output panel is the tally light: the one loud thing on the desk. */
 .tally.onair { background: var(--red); }
 @media (prefers-reduced-motion: no-preference) { .tally { transition: background-color 120ms; } }
-.state { flex: 1; min-width: 0; display: flex; gap: 10px; font-size: 20px; white-space: nowrap; }
-.state span { overflow: hidden; text-overflow: ellipsis; }
+.tally h2 { font-size: 20px; }
+.tally .scroll { padding: 2px 12px 12px; }
+.tally .buttons { margin-top: 10px; }
+.tally .buttons button { padding: 0 8px; }
+.tally .buttons .primary { flex: 1; }
+.upnext { display: flex; align-items: flex-start; gap: 10px; margin-top: 12px; }
+.upnext .screen { flex: 0 1 60%; margin-left: auto; }
+.tally.onair button:not(.primary) { background: #7c1219; }
+.tally.onair button:not(.primary):hover:not(:disabled) { background: #640d13; }
 .outputs { display: flex; gap: 6px; }
-.onair .outputs button { background: rgb(0 0 0 / .3); }
-.onair .outputs button:hover:not(:disabled) { background: rgb(0 0 0 / .5); }
-.outputs button[aria-pressed='true'], .onair .outputs button[aria-pressed='true'] { background: var(--text); color: #1a1a1a; }
+.outputs button[aria-pressed='true'] { background: var(--text); color: #1a1a1a; }
 @container (width < 60rem) { .outputs .txt { display: none; } }
 .popover { position-area: bottom span-left; inset: auto; margin: 6px 0; width: min(26rem, 90vw); padding: 16px; border: 1px solid #6b6b6b; border-radius: 4px; background: var(--panel); color: var(--text); }
 .popover:popover-open { display: grid; gap: 12px; }
@@ -94,7 +103,7 @@ h2 { margin: 0; font-size: 17px; font-weight: 700; overflow: hidden; text-overfl
 .files button { min-height: 32px; padding: 0 9px; font-size: 16px; }
 .list { flex: 1; min-height: 0; overflow-y: auto; }
 .sched { display: flex; }
-.sched:hover { background: #383838; }
+.sched:hover { background: var(--row); }
 .sched .pick { flex: 1; min-width: 0; justify-content: flex-start; gap: 10px; padding: 0 0 0 12px; background: none; text-align: left; }
 .sched .n { min-width: 26px; padding: 1px 4px; border-radius: 3px; background: var(--well); text-align: center; font-size: 15px; }
 .sched.active { background: var(--raised); }
@@ -102,13 +111,16 @@ h2 { margin: 0; font-size: 17px; font-weight: 700; overflow: hidden; text-overfl
 .sched.onair .n { background: var(--red); }
 .sched .title { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .sched .icon { color: var(--muted); }
-.sched .remove { padding: 0 12px; background: none; }
+.sched .remove { padding: 0 10px; background: none; }
 .sched[draggable='true'] .pick { cursor: grab; }
+.schedule { container-type: size; }
+@container (width < 16rem) { .sched .pick .icon { display: none; } }
 
 /* A slide miniature: the real slide with a strip that names it. The strip lights up when the slide is the chosen one. */
 .monitor { container-type: size; --tally: var(--green); }
 .monitor.onair { --tally: var(--red); }
-.slides, .tiles { flex: 1; min-height: 0; overflow-y: auto; display: grid; gap: 10px; align-content: start; grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr)); }
+.tiles { flex: 1; min-height: 0; overflow-y: auto; }
+.slides, .tiles { display: grid; gap: 10px; align-content: start; grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr)); }
 .slides { padding: 4px 12px 12px; }
 .tiles .empty { grid-column: 1 / -1; padding: 0; }
 .mini { display: block; width: 100%; padding: 0; border-radius: 0; background: var(--well); font-size: 15px; text-align: left; }
@@ -116,27 +128,28 @@ h2 { margin: 0; font-size: 17px; font-weight: 700; overflow: hidden; text-overfl
 .mini.active { outline: 2px solid var(--tally, var(--green)); }
 .mini.active:focus-visible { outline: 3px solid var(--focus); }
 .mini.active .strip { background: var(--tally, var(--green)); font-weight: 600; }
-.deck { margin-top: auto; display: flex; align-items: flex-end; justify-content: flex-end; gap: 12px; padding: 10px 12px; background: #262626; }
-.deck .screen { height: clamp(4rem, min(26cqh, 22cqw), 13rem); flex-shrink: 0; margin-right: auto; }
-.deck .buttons { justify-content: flex-end; }
-@container (width < 34rem) { .deck .txt { display: none; } }
-.go { min-width: 9rem; background: var(--red); font-weight: 700; }
+.deck { margin-top: auto; display: flex; align-items: flex-end; justify-content: flex-end; gap: 8px; padding: 10px 12px; background: #191919; }
+.go { flex: 0 1 9rem; min-width: 5.5rem; background: var(--red); font-weight: 700; }
 .go:hover:not(:disabled) { background: #dc3a42; }
 .go:disabled { font-weight: 700; }
 
-/* Library: one tab per kind of content. The open tab is part of the pane below it. */
-.tabs { display: flex; background: var(--well); overflow-x: auto; }
-.tabs button { min-height: 42px; padding: 0 18px; border-radius: 0; background: none; color: var(--muted); }
+.monitor h3 { padding: 6px 12px 0; }
+.monitor .list li > button { display: block; width: 100%; min-height: 34px; padding: 0 12px; background: none; text-align: left; overflow: hidden; text-overflow: ellipsis; }
+.monitor .list li > button:hover { background: var(--row); }
+.monitor .list li > button:focus-visible { outline-offset: -3px; }
+
+/* Library: one tab per kind of content. */
+.tabs { display: flex; gap: 2px; }
+.tabs button { background: none; color: var(--muted); }
 .tabs button:hover { color: var(--text); }
-.tabs button[aria-selected='true'] { background: var(--panel); color: var(--text); font-weight: 600; }
-.tabs button:focus-visible { outline-offset: -3px; }
+.tabs button[aria-selected='true'] { background: var(--text); color: #1a1a1a; font-weight: 600; }
 .pane { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 12px; overflow-y: auto; }
 .pane[hidden] { display: none; }
-.searchbar { display: flex; gap: 6px; }
-.searchbar input { flex: 1; min-width: 0; }
+.searchbar { display: flex; flex-wrap: wrap; gap: 6px; }
+.searchbar input { flex: 1 1 13rem; min-width: 0; }
 .pane .list { margin: 0 -12px; }
 .pane .list li > button { display: block; width: 100%; min-height: 0; padding: 7px 12px; border-radius: 0; background: none; text-align: left; white-space: normal; }
-.pane .list li > button:hover { background: #383838; }
+.pane .list li > button:hover { background: var(--row); }
 .pane .list li > button.active { background: var(--green); }
 .pane .list li > button:focus-visible { outline-offset: -3px; }
 .pane .list strong { margin-right: 6px; }
