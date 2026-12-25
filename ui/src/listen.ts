@@ -32,20 +32,49 @@ export class Phrases {
     return this.take(this.levels.length - 30 + last.indexOf(Math.min(...last)) + 1)
   }
 
-  // What is left when listening stops.
-  flush = () => (this.quiet < this.blocks.length ? this.take(this.blocks.length) : null)
+  // The phrase that is still being spoken, or null in silence.
+  soFar = () => (this.quiet < this.blocks.length ? join(this.blocks) : null)
 
   private take(count: number): Float32Array {
     const taken = this.blocks.splice(0, count)
     this.levels.splice(0, count)
     this.quiet = Math.min(this.quiet, this.blocks.length)
-    const phrase = new Float32Array(taken.reduce((n, b) => n + b.length, 0))
-    let at = 0
-    for (const b of taken) {
-      phrase.set(b, at)
-      at += b.length
+    return join(taken)
+  }
+}
+
+function join(blocks: Float32Array[]): Float32Array {
+  const all = new Float32Array(blocks.length * BLOCK)
+  blocks.forEach((b, i) => all.set(b, i * BLOCK))
+  return all
+}
+
+export type Found = { title: string; quoted: boolean; whole: boolean }
+
+// Automatic projection: decides which passage, if any, goes on the screen next.
+// Halfway through a phrase "John 3:1" may still become "John 3:16", so a passage has to be heard the same way twice,
+// or be in the finished phrase.
+export class Auto {
+  private before = '' // the candidate in the previous look at this phrase
+  private done = new Set<string>() // already projected during this phrase
+  private last = '' // the last one projected at all
+
+  next<T extends Found>(found: T[], finished: boolean): T | null {
+    // A chapter alone waits for its verse. Of several passages the newest counts.
+    const candidate = found.findLast((f) => !f.whole)
+    const sure = !!candidate && (finished || candidate.title === this.before)
+    this.before = candidate?.title ?? ''
+    // Reading on in the same verse must not bring back what the operator cleared; naming it again does.
+    const project = sure && !this.done.has(candidate.title) && !(candidate.quoted && candidate.title === this.last)
+    if (project) {
+      this.done.add(candidate.title)
+      this.last = candidate.title
     }
-    return phrase
+    if (finished) {
+      this.before = ''
+      this.done.clear()
+    }
+    return project ? candidate : null
   }
 }
 

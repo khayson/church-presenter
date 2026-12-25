@@ -122,6 +122,16 @@
     paused = false
   }
 
+  // Automatic projection. A verse of the passage that is up only moves to its slide, so reading along follows by itself.
+  function heardLive(item: Item, quoted: boolean) {
+    if (playing) return // never interrupts a video
+    if (quoted && live && live.kind !== 'scripture') return // songs quote the Bible too
+    const [verse, ...more] = item.verses ?? []
+    const at = more.length ? -1 : (live?.verses?.findIndex((v) => v.bible === verse.bible && v.book === verse.book && v.chapter === verse.chapter && v.verse === verse.verse) ?? -1)
+    if (at >= 0) liveAt = at
+    else goLive(item, 0)
+  }
+
   const same = (a: Item, b: Item) => a.kind === b.kind && a.title === b.title
   function remember() {
     const was = live
@@ -306,7 +316,7 @@
     <div class="main">
       <div class="now-row" class:alone={!listenOpen}>
       <!-- Hidden instead of removed, so closing it doesn't stop listening or lose the transcript. -->
-      <div class="pane-box" hidden={!listenOpen}><Listen onshow={show} onlive={goLive} onsaved={() => phrasesSaved++} /></div>
+      <div class="pane-box" hidden={!listenOpen}><Listen onshow={show} onlive={goLive} onheard={heardLive} onsaved={() => phrasesSaved++} /></div>
       {#if listenOpen}<Splitter bind:value={layout.listen} min={25} max={70} reset={DEFAULT.listen} label="Resize the transcript and verses heard" />{/if}
       <section class="panel" aria-labelledby="live-h">
         <header class="head"><h2 id="live-h">Live display</h2><span class="item-title">{live?.title ?? ''}</span>

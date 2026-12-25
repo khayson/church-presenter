@@ -16,7 +16,7 @@
 
 ## The arrangement
 The panels follow the flow of Pewbeam's operator screen, which the church asked for: library tabs and projector controls along the top; live display above, library and preview below; output and schedule on the right. The code, colours, icons and names are our own, and stay that way: don't copy their branding, artwork or Bible text.
-The transcript and the verses heard in it sit to the left of the live display (Listen hides them). In a narrow window they stack, and Start/Stop moves up beside the title. A verse that was heard is only a suggestion, so it is not gold: click to preview, double-click or play to go live. "quoted" marks one recognised by its words instead of its reference.
+The transcript and the verses heard in it sit to the left of the live display (Listen hides them). In a narrow window they stack, and Start/Stop moves up beside the title. The words being spoken show at once and may still change; the finished phrase replaces them. A verse that was heard is only a suggestion, so it is not gold: click to preview, double-click or play to go live. Manual/Auto is the operator's choice: in Auto a verse goes live once it is sure (heard the same way twice, or in a finished phrase), a chapter alone waits for its verse, a quotation never replaces a song or a picture, and nothing interrupts a video. "quoted" marks one recognised by its words instead of its reference.
 
 Sermons, the last library tab, is for after the service: every transcript by date, in one-minute paragraphs with the time and the verses under each. A sermon nobody named is called by its date.
 

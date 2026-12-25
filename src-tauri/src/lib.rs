@@ -264,6 +264,7 @@ async fn transcribe(request: Request<'_>, state: State<'_, AppState>) -> Result<
 struct Heard {
     verses: Vec<Verse>,
     quoted: bool, // recognised by its words, not by its reference
+    whole: bool,  // a chapter was named without a verse
 }
 
 #[derive(Serialize)]
@@ -281,7 +282,7 @@ fn detect(bible: String, text: String, mut place: Place, state: State<AppState>)
     for r in spoken::references(&text, &mut place) {
         let verses = chosen.passage(&r).map_err(|e| e.to_string())?;
         if !verses.is_empty() {
-            heard.push(Heard { verses, quoted: false }); // otherwise there is no such verse: misheard
+            heard.push(Heard { verses, quoted: false, whole: r.verse.is_none() }); // otherwise there is no such verse: misheard
         }
     }
     // A quotation doesn't move `place`: after quoting a psalm, "verse 17" still means the open chapter.
@@ -294,7 +295,7 @@ fn detect(bible: String, text: String, mut place: Place, state: State<AppState>)
             if verses.is_empty() {
                 verses.push(verse); // the Twi Bibles join a few verses; then English is better than nothing
             }
-            heard.push(Heard { verses, quoted: true });
+            heard.push(Heard { verses, quoted: true, whole: false });
         }
     }
     Ok(Detected { heard, place })

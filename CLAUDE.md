@@ -7,7 +7,7 @@ The team is new to Rust: keep Rust simple and readable, no clever generics or ma
 - Tauri 2: Rust core in `src-tauri/`, Svelte + TypeScript UI in `ui/`
 - SQLite via `rusqlite` (bundled feature)
 - Speech: whisper.cpp's ready-made CUDA server, run as a child process on 127.0.0.1 (speech.rs), so nobody needs the CUDA toolkit to build the app. Model large-v3-turbo (q5_0) with Silero to skip silence. Get the files (1.3 GB, not in git) with `python scripts/get_speech.py`
-- Listening: ui/src/listen.ts cuts the microphone into phrases → `transcribe` → `detect` (spoken.rs for references, `Bible::quoted` for quotations) → Listen.svelte → `add_line` (sermons.rs) keeps each phrase in sermons.sqlite, never the sound
+- Listening: ui/src/listen.ts cuts the microphone into phrases, and looks at the unfinished one every 0.7 s → `transcribe` → `detect` (spoken.rs for references, `Bible::quoted` for quotations) → Listen.svelte → `add_line` (sermons.rs) keeps each phrase in sermons.sqlite, never the sound
 - Later: GStreamer (`gstreamer-rs`) for streaming with NVIDIA NVENC (`nvh264enc`); a local text model (GGUF from Hugging Face)/Gemini over HTTP via `reqwest`
 - Target PC: Windows 11, NVIDIA RTX 3050 6 GB
 
@@ -21,7 +21,7 @@ The team is new to Rust: keep Rust simple and readable, no clever generics or ma
 
 ## Phases
 1. Bible engine + operator UI + Live/Stage outputs  ← current
-2. Whisper verse detection (operator approves before going live)
+2. Whisper verse detection (the operator approves, or switches to Auto)
 3. GStreamer streaming engine: cameras + Stream output → NVENC → RTMP
 4. Phone remote, Twi speech recognition (songs and media libraries are already in, built early on request)
 

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { BLOCK, Phrases, wav } from '../src/listen.ts'
+import { Auto, BLOCK, Phrases, wav } from '../src/listen.ts'
 
 const block = (level: number) => new Float32Array(BLOCK).fill(level)
 // Feeds one block per level and returns the length of each phrase, in blocks.
@@ -24,8 +24,24 @@ test('someone who never pauses is cut at the quietest moment, and nothing is los
   const levels = many(100, 0.1)
   levels[80] = 0.05
   assert.deepEqual(run(levels, phrases), [81])
-  assert.equal(phrases.flush()!.length / BLOCK, 19)
-  assert.equal(phrases.flush(), null)
+  assert.equal(phrases.soFar()!.length / BLOCK, 19)
+  assert.equal(new Phrases().soFar(), null)
+})
+
+test('automatic projection waits until it is sure, and shows each passage once', () => {
+  const auto = new Auto()
+  const said = (titles: string[], finished = false) =>
+    auto.next(titles.map((t) => ({ title: t.replace('*', ''), quoted: t.endsWith('*'), whole: !t.includes(':') })), finished)?.title ?? null
+  assert.equal(said(['John 3']), null) // a chapter waits for its verse
+  assert.equal(said(['John 3']), null)
+  assert.equal(said(['John 3:1']), null) // may still become 3:16
+  assert.equal(said(['John 3:16']), null)
+  assert.equal(said(['John 3:16']), 'John 3:16')
+  assert.equal(said(['John 3:16']), null)
+  assert.equal(said(['John 3:16', 'Romans 5:8'], true), 'Romans 5:8') // the finished phrase is sure at once
+  assert.equal(said(['Psalms 23:1*'], true), 'Psalms 23:1')
+  assert.equal(said(['Psalms 23:1*'], true), null) // still reading it
+  assert.equal(said(['Psalms 23:1'], true), 'Psalms 23:1') // named again
 })
 
 test('wav header', () => {

@@ -70,7 +70,7 @@ input:not([type]), textarea, select { min-height: 36px; padding: 5px 11px; backg
 .pane-box[hidden] { display: none; }
 /* Transcript beside the verses heard; under each other when there is no room. */
 .listen { display: grid; height: 100%; gap: 4px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-@container (width < 26rem) {
+@container (width < 34rem) {
   .listen { grid-template-columns: minmax(0, 1fr); grid-template-rows: repeat(2, minmax(0, 1fr)); }
   /* Start and Stop move up beside the title, so the words keep their room. */
   .listen .panel { position: relative; }
@@ -78,6 +78,8 @@ input:not([type]), textarea, select { min-height: 36px; padding: 5px 11px; backg
   .listen .mic { position: absolute; top: 0; right: 0; left: 6.5rem; justify-content: end; padding: 4px 8px; }
 }
 .listen .head { justify-content: space-between; }
+.listen .languages { margin: -4px 0; }
+.listen .languages button { min-height: 30px; padding: 0 9px; }
 .said { padding: 0 14px 8px; }
 .said p + p { margin-top: 6px; }
 .said p:last-child { color: var(--text); }

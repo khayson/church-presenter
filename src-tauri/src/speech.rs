@@ -10,8 +10,8 @@ use win32job::{ExtendedLimitInfo, Job};
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
-/// Shows the engine how references are written, and some of the harder names.
-const EXAMPLE: &str = "Turn to 1 Corinthians 13:4-7, then Psalm 23, Habakkuk 2:4 and Philippians 4:13.";
+/// Tells the engine what to expect. No verse numbers here: it copied "Psalm 23" from an earlier version into real sermons.
+const HINT: &str = "A sermon in English. Books such as 1 Corinthians, Habakkuk and Philippians are read by chapter and verse.";
 
 pub struct Speech {
     server: Child,
@@ -66,7 +66,11 @@ pub async fn transcribe(port: u16, wav: Vec<u8>) -> Result<String, reqwest::Erro
     let form = reqwest::multipart::Form::new()
         .part("file", reqwest::multipart::Part::bytes(wav).file_name("speech.wav"))
         .text("response_format", "text")
-        .text("prompt", EXAMPLE);
+        .text("prompt", HINT)
+        // Look at 15 seconds instead of 30: twice as fast, and phrases are never longer than 10 (listen.ts).
+        .text("audio_ctx", "768")
+        // Without this the engine tries unclear words again up to five times, which froze it for 4 to 7 seconds.
+        .text("temperature_inc", "0");
     let reply = reqwest::Client::builder().no_proxy().timeout(Duration::from_secs(60)).build()?
         .post(format!("http://127.0.0.1:{port}/inference")).multipart(form).send().await?
         .error_for_status()?;
