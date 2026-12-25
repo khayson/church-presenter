@@ -140,7 +140,18 @@ h2 { margin: 0; font-size: 17px; font-weight: 700; overflow: hidden; text-overfl
 .pane .list li > button.active { background: var(--green); }
 .pane .list li > button:focus-visible { outline-offset: -3px; }
 .pane .list strong { margin-right: 6px; }
-.empty .examples { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+/* The Bible with nothing searched: names run down each column, the way a contents page is read. */
+.browse { flex: 1; min-height: 0; overflow-y: auto; }
+.testaments { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 12px 24px; }
+.testaments section { flex: 4 1 24rem; }
+.testaments section + section { flex-grow: 3; }
+h3 { margin: 0 0 4px; padding-left: 8px; font-size: 17px; font-weight: 600; color: var(--muted); }
+.books { columns: 7.8rem; column-gap: 0; }
+.books li { break-inside: avoid; }
+.books button { width: 100%; min-height: 30px; padding: 0 8px; justify-content: flex-start; background: none; }
+.books button:focus-visible { outline-offset: -3px; }
+.chapters { display: grid; grid-template-columns: repeat(auto-fill, minmax(3.2rem, 1fr)); gap: 4px; }
+.chapters button { width: 100%; padding: 0; font-variant-numeric: tabular-nums; }
 .textform { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
 .textform textarea { flex: 1; min-height: 6rem; resize: none; }
 .row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }

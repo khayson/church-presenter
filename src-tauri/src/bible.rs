@@ -37,6 +37,16 @@ impl Bible {
         Ok(Bible { conn })
     }
 
+    /// The books this translation has, in order: number, name, and number of chapters.
+    pub fn books(&self) -> rusqlite::Result<Vec<(u8, String, u32)>> {
+        let mut stmt = self.conn.prepare("SELECT book, MAX(chapter) FROM verses GROUP BY book ORDER BY book")?;
+        let rows = stmt.query_map([], |row| {
+            let book: u8 = row.get(0)?;
+            Ok((book, BOOKS[book as usize - 1].to_string(), row.get(1)?))
+        })?;
+        rows.collect()
+    }
+
     /// A single verse, a range (possibly across chapters), or a whole chapter.
     pub fn passage(&self, r: &Reference) -> rusqlite::Result<Vec<Verse>> {
         let start = (r.chapter, r.verse.unwrap_or(0));
@@ -116,6 +126,11 @@ mod tests {
         assert_eq!(refs(&b.passage(&parse("1 Cor 13").unwrap()[0]).unwrap()), ["1 Corinthians 13:1"]);
         assert!(b.passage(&parse("John 9:99").unwrap()[0]).unwrap().is_empty());
         assert_eq!(refs(&b.passage(&parse("John 3:18-4:2").unwrap()[0]).unwrap()), ["John 3:18", "John 4:1", "John 4:2"]);
+    }
+
+    #[test]
+    fn lists_only_the_books_it_has() {
+        assert_eq!(test_bible().books().unwrap(), [(43, "John".to_string(), 4), (46, "1 Corinthians".to_string(), 13)]);
     }
 
     #[test]

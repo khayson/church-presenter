@@ -75,6 +75,12 @@ fn search(query: String, state: State<AppState>) -> Result<SearchResult, String>
     result.map_err(|e| e.to_string())
 }
 
+/// The books of the open Bible (number, name, chapters), for browsing without typing.
+#[tauri::command]
+fn books(state: State<AppState>) -> Result<Vec<(u8, String, u32)>, String> {
+    state.bible.lock().unwrap().books().map_err(|e| e.to_string())
+}
+
 /// The next (forward = true) or previous verse in Bible order; lets a live passage run past its last verse.
 #[tauri::command]
 fn adjacent(verse: Verse, forward: bool, state: State<AppState>) -> Result<Option<Verse>, String> {
@@ -230,7 +236,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            search, adjacent, set_output, get_output, screens, place_output, write_schedule, read_schedule,
+            search, books, adjacent, set_output, get_output, screens, place_output, write_schedule, read_schedule,
             list_songs, save_song, delete_song, import_easyworship
         ])
         .run(tauri::generate_context!())

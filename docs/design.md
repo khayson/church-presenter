@@ -21,7 +21,7 @@
 - **Greys:** neutral, no blue tint, like a video grading desk, so pictures are judged in their true colours. The values are at the top of ui/src/app.css.
 - **Panels, not cards:** flat regions that meet at dark seams, and the seams are what you drag to resize. No floating rounded boxes, shadows, gradients or coloured edge stripes.
 - **Type:** Source Sans 3 on the desk, 17 px, bold for titles. The projector uses the theme's font. Every font must have ɛ ɔ Ɛ Ɔ. Sentence case everywhere: no all-caps labels, no middle-dot strings, no arrows on buttons.
-- **Words:** say what it does ("Show alert", "Projector is off"). Empty areas say what to do next.
+- **Words:** say what it does ("Show alert", "Projector is off"). An empty area shows something to use where it can (Scripture lists the books of the Bible); otherwise it says what to do next.
 - **Icons:** one outline set (Lucide paths), with a label or an accessible name. No emoji.
 - **Targets:** buttons are 40 px tall (32 px for the schedule file buttons).
 - **Motion:** none, except the 120 ms change of the tally bar; it is off when the system asks for reduced motion.
