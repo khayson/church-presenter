@@ -7,7 +7,7 @@ The team is new to Rust: keep Rust simple and readable, no clever generics or ma
 - Tauri 2: Rust core in `src-tauri/`, Svelte + TypeScript UI in `ui/`
 - SQLite via `rusqlite` (bundled feature)
 - Speech: whisper.cpp's ready-made CUDA server, run as a child process on 127.0.0.1 (speech.rs), so nobody needs the CUDA toolkit to build the app. Model large-v3-turbo (q5_0) with Silero to skip silence. Get the files (1.3 GB, not in git) with `python scripts/get_speech.py`
-- Listening: ui/src/listen.ts cuts the microphone into phrases → `transcribe` → `detect` (spoken.rs for references, `Bible::quoted` for quotations) → Listen.svelte
+- Listening: ui/src/listen.ts cuts the microphone into phrases → `transcribe` → `detect` (spoken.rs for references, `Bible::quoted` for quotations) → Listen.svelte → `add_line` (sermons.rs) keeps each phrase in sermons.sqlite, never the sound
 - Later: GStreamer (`gstreamer-rs`) for streaming with NVIDIA NVENC (`nvh264enc`); a local text model (GGUF from Hugging Face)/Gemini over HTTP via `reqwest`
 - Target PC: Windows 11, NVIDIA RTX 3050 6 GB
 
@@ -17,7 +17,7 @@ The team is new to Rust: keep Rust simple and readable, no clever generics or ma
 - Reference parser handles English, Twi (Asante, Akuapem) and Fante book names ("John 3:16", "Yohane 3:16")
 - Fonts must support ɛ and ɔ (Twi). Only add a font after checking it has ɛ ɔ Ɛ Ɔ; most don't (ui/src/themes.ts)
 - Three output windows driven by one shared "live state": Live (projector), Stage (preacher/singers), Stream (lower-third for broadcast)
-- Operator window: Library (tabs along the top: Scripture, Songs, Text, Media) → Preview → Live display, with the live transcript and the verses heard to its left, and an output panel and a Schedule for the service order on the right. Sections are resizable (Splitter.svelte). Projector controls: Alert, Logo, Black, Clear, Screens (which monitor each output uses), Themes (full-window designer). Not Bible-centred: everything is an Item made of Slides (ui/src/types.ts); the look is a Theme per kind of item, copied when it goes live; the live state is one `Output` (slide, next, black, logo, alert, theme, paused, restarts)
+- Operator window: Library (tabs along the top: Scripture, Songs, Text, Media, Sermons) → Preview → Live display, with the live transcript and the verses heard to its left, and an output panel and a Schedule for the service order on the right. Sections are resizable (Splitter.svelte). Projector controls: Alert, Logo, Black, Clear, Screens (which monitor each output uses), Themes (full-window designer). Not Bible-centred: everything is an Item made of Slides (ui/src/types.ts); the look is a Theme per kind of item, copied when it goes live; the live state is one `Output` (slide, next, black, logo, alert, theme, paused, restarts)
 
 ## Phases
 1. Bible engine + operator UI + Live/Stage outputs  ← current

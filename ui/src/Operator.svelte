@@ -7,6 +7,7 @@
   import MediaTab from './MediaTab.svelte'
   import Screen from './Screen.svelte'
   import ScriptureTab from './ScriptureTab.svelte'
+  import SermonsTab from './SermonsTab.svelte'
   import SongsTab from './SongsTab.svelte'
   import Splitter from './Splitter.svelte'
   import TextTab from './TextTab.svelte'
@@ -25,7 +26,9 @@
   let live: Item | null = $state.raw(null)
   let liveAt = $state(0)
   let shown: Item[] = $state.raw([]) // what was live earlier in this service, newest first
-  let tab: Item['kind'] = $state('scripture')
+  type Tab = Item['kind'] | 'sermons'
+  let tab: Tab = $state('scripture')
+  let phrasesSaved = $state(0)
   let dragFrom = -1
 
   // Projector controls, on top of whatever slide is live.
@@ -102,7 +105,7 @@
     place(output, to)
   }
 
-  const tabs: [Item['kind'], string][] = [['scripture', 'Scripture'], ['song', 'Songs'], ['text', 'Text'], ['media', 'Media']]
+  const tabs: [Tab, string][] = [['scripture', 'Scripture'], ['song', 'Songs'], ['text', 'Text'], ['media', 'Media'], ['sermons', 'Sermons']]
 
   function show(item: Item, at: number) {
     preview = item
@@ -196,7 +199,7 @@
     try {
       const path = (!as && schedulePath) || (await chooseSave({ title: 'Save schedule', defaultPath: schedulePath ?? 'Sunday.schedule', filters: scheduleFiles }))
       if (!path) return
-      await invoke('write_schedule', { path, contents: scheduleText(schedule) })
+      await invoke('write_text', { path, contents: scheduleText(schedule) })
       schedulePath = path
       savedNote = true
       setTimeout(() => (savedNote = false), 2000)
@@ -303,7 +306,7 @@
     <div class="main">
       <div class="now-row" class:alone={!listenOpen}>
       <!-- Hidden instead of removed, so closing it doesn't stop listening or lose the transcript. -->
-      <div class="pane-box" hidden={!listenOpen}><Listen onshow={show} onlive={goLive} /></div>
+      <div class="pane-box" hidden={!listenOpen}><Listen onshow={show} onlive={goLive} onsaved={() => phrasesSaved++} /></div>
       {#if listenOpen}<Splitter bind:value={layout.listen} min={25} max={70} reset={DEFAULT.listen} label="Resize the transcript and verses heard" />{/if}
       <section class="panel" aria-labelledby="live-h">
         <header class="head"><h2 id="live-h">Live display</h2><span class="item-title">{live?.title ?? ''}</span>
@@ -357,6 +360,7 @@
           <div class="pane" hidden={tab !== 'song'}><SongsTab onshow={show} onlive={goLive} /></div>
           <div class="pane" hidden={tab !== 'text'}><TextTab onshow={show} /></div>
           <div class="pane" hidden={tab !== 'media'}><MediaTab onshow={show} onlive={goLive} onlogo={(p) => { logo = p; logoOn = false }} /></div>
+          <div class="pane" hidden={tab !== 'sermons'}><SermonsTab active={tab === 'sermons'} saved={phrasesSaved} /></div>
         </section>
 
         <Splitter bind:value={layout.library} min={35} max={80} reset={DEFAULT.library} label="Resize the library" />

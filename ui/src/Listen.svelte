@@ -7,7 +7,7 @@
   import { scriptureItem, type Item, type Verse } from './types'
 
   // Nothing heard goes live by itself: the operator picks it, as with any other item.
-  let { onshow, onlive }: { onshow: (item: Item, at: number) => void; onlive: (item: Item, at: number) => void } = $props()
+  let { onshow, onlive, onsaved }: { onshow: (item: Item, at: number) => void; onlive: (item: Item, at: number) => void; onsaved: () => void } = $props()
 
   type Heard = { verses: Verse[]; quoted: boolean }
 
@@ -46,10 +46,12 @@
     lines = [...lines, text].slice(-300)
     const found = await invoke<{ heard: Heard[]; place: unknown }>('detect', { bible: load('bible', 'kjv'), text, place })
     place = found.place
-    for (const h of found.heard) {
-      const item = scriptureItem(h.verses)
-      heard = [{ item, quoted: h.quoted }, ...heard.filter((o) => o.item.title !== item.title)].slice(0, 50)
+    const items = found.heard.map((h) => ({ item: scriptureItem(h.verses), quoted: h.quoted }))
+    for (const { item, quoted } of items) {
+      heard = [{ item, quoted }, ...heard.filter((o) => o.item.title !== item.title)].slice(0, 50)
     }
+    // Trouble with the disk is no reason to stop listening.
+    await invoke('add_line', { text, verses: items.map((i) => i.item.title) }).then(onsaved, (e) => (error = `This transcript is not being saved: ${e}`))
   }
 
   async function start() {
@@ -113,7 +115,7 @@
       {#if behind}<p class="error" role="alert">This computer can't keep up, so some words were skipped.</p>{/if}
       {#each lines as line}<p {@attach newest}>{line}</p>{/each}
       {#if !lines.length && !error}
-        <p class="muted">{status === 'on' ? 'Words appear here after each phrase.' : 'Press Start to follow the sermon in English. The sound stays on this computer.'}</p>
+        <p class="muted">{status === 'on' ? 'Words appear here after each phrase.' : 'Press Start to follow the sermon in English. The sound stays on this computer; the words are kept under Sermons.'}</p>
       {/if}
     </div>
     <footer class="mic">

@@ -1,16 +1,18 @@
 mod bible;
 mod easyworship;
 mod reference;
+mod sermons;
 mod songs;
 mod speech;
 mod spoken;
 
 use bible::{Bible, Verse};
 use serde::{Deserialize, Serialize};
+use sermons::{Line, Sermon, Sermons};
 use songs::{Song, Songs};
 use speech::Speech;
 use spoken::Place;
-use std::{fs, path::Path, sync::Mutex};
+use std::{fs, path::Path, sync::Mutex, time::{SystemTime, UNIX_EPOCH}};
 use tauri::{ipc::{InvokeBody, Request}, path::BaseDirectory, AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 /// The two windows the congregation and the stage see.
@@ -57,6 +59,7 @@ struct Output {
 struct AppState {
     bibles: Mutex<Vec<Bible>>, // never empty; English first
     songs: Mutex<Songs>,
+    sermons: Mutex<Sermons>,
     output: Mutex<Output>,
     speech: Mutex<Option<Speech>>, // running only while the operator listens
 }
@@ -189,7 +192,7 @@ fn place_output(output: String, to: String, app: AppHandle) -> Result<(), String
 
 /// Saves a schedule file. It is written next to the old one first, so a crash halfway can't destroy the old schedule.
 #[tauri::command]
-fn write_schedule(path: String, contents: String) -> Result<(), String> {
+fn write_text(path: String, contents: String) -> Result<(), String> {
     let half_written = format!("{path}.saving");
     fs::write(&half_written, contents)
         .and_then(|_| fs::rename(&half_written, &path))
@@ -297,6 +300,33 @@ fn detect(bible: String, text: String, mut place: Place, state: State<AppState>)
     Ok(Detected { heard, place })
 }
 
+/// Keeps a phrase that was heard, with the names of the passages in it.
+#[tauri::command(async)]
+fn add_line(text: String, verses: Vec<String>, state: State<AppState>) -> Result<(), String> {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|e| e.to_string())?.as_secs() as i64;
+    state.sermons.lock().unwrap().add(now, &text, &verses).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn list_sermons(query: String, state: State<AppState>) -> Result<Vec<Sermon>, String> {
+    state.sermons.lock().unwrap().list(&query).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn sermon_lines(id: i64, state: State<AppState>) -> Result<Vec<Line>, String> {
+    state.sermons.lock().unwrap().lines(id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn rename_sermon(id: i64, title: String, state: State<AppState>) -> Result<(), String> {
+    state.sermons.lock().unwrap().rename(id, &title).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn delete_sermon(id: i64, state: State<AppState>) -> Result<(), String> {
+    state.sermons.lock().unwrap().delete(id).map_err(|e| e.to_string())
+}
+
 /// Opens every Bible file in the folder, English first.
 fn open_bibles(folder: &Path) -> Result<Vec<Bible>, String> {
     let entries = fs::read_dir(folder).map_err(|e| format!("cannot read {}: {e}", folder.display()))?;
@@ -326,7 +356,9 @@ pub fn run() {
             fs::create_dir_all(&data)?;
             let songs = Songs::open(&data.join("songs.sqlite"))
                 .map_err(|e| format!("cannot open the song library in {}: {e}", data.display()))?;
-            app.manage(AppState { bibles: Mutex::new(bibles), songs: Mutex::new(songs), output: Mutex::new(Output::default()), speech: Mutex::new(None) });
+            let sermons = Sermons::open(&data.join("sermons.sqlite"))
+                .map_err(|e| format!("cannot open the transcripts in {}: {e}", data.display()))?;
+            app.manage(AppState { bibles: Mutex::new(bibles), songs: Mutex::new(songs), sermons: Mutex::new(sermons), output: Mutex::new(Output::default()), speech: Mutex::new(None) });
 
             // Both outputs start hidden; the operator window places them (place_output) once it knows the saved choice.
             for (label, title) in OUTPUTS {
@@ -354,8 +386,9 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            search, bibles, books, adjacent, set_output, get_output, screens, place_output, write_schedule, read_schedule,
-            list_songs, save_song, delete_song, import_easyworship, start_speech, stop_speech, transcribe, detect
+            search, bibles, books, adjacent, set_output, get_output, screens, place_output, write_text, read_schedule,
+            list_songs, save_song, delete_song, import_easyworship, start_speech, stop_speech, transcribe, detect,
+            add_line, list_sermons, sermon_lines, rename_sermon, delete_sermon
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

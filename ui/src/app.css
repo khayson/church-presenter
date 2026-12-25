@@ -161,7 +161,7 @@ h2 { margin: 0; font-size: 16px; font-weight: 600; overflow: hidden; text-overfl
 .designer .topbar { padding: 6px 14px; border-radius: 10px; }
 .designer .topbar .muted { flex: 1; }
 .outputs button[aria-pressed='true'] { background: var(--gold); color: #1a1405; }
-@container (width < 66rem) { .outputs .txt { display: none; } .tools button { min-width: 50px; padding: 0 5px; } }
+@container (width < 74rem) { .outputs .txt { display: none; } .tabs button { padding: 0 10px; } .tools button { min-width: 50px; padding: 0 5px; } }
 .popover { position-area: bottom span-left; inset: auto; margin: 6px 0; width: min(26rem, 90vw); padding: 16px; border: 1px solid #6a665f; border-radius: 10px; background: var(--panel); color: var(--text); }
 .popover:popover-open { display: grid; gap: 12px; }
 .popover label { display: grid; gap: 4px; }
@@ -225,6 +225,13 @@ h3 { margin: 0 0 4px; padding-left: 8px; font-size: 15px; font-weight: 600; colo
 .textform textarea { flex: 1; min-height: 6rem; resize: none; }
 .row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
 .songs { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 16px; }
+.rows button:has(.when) { flex-wrap: wrap; gap: 0 10px; }
+.rows .when { margin-left: auto; white-space: nowrap; }
+.reading { padding-right: 10px; user-select: text; }
+.reading p { max-width: 42em; line-height: 1.5; }
+.reading p + p { margin-top: 10px; }
+.reading strong { display: block; font-weight: 600; }
+.buttons.end { justify-content: flex-end; }
 .songlist { min-height: 0; display: flex; flex-direction: column; gap: 8px; }
 .media-tab { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
 .tiles { padding: 2px; } /* room for the outline of the chosen one */
