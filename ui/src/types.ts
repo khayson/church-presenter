@@ -45,9 +45,15 @@ export function blocks(body: string) {
 
 const ownTheme = (song: Song) => (song.theme === null ? {} : { theme: song.theme })
 
-// An announcement or any typed text.
+// A last line that starts with a long dash says where the words are from. It is shown small under them.
+export function captionOf(slide: string): { text: string; caption: string } | null {
+  const [, text, caption] = slide.match(/^([\s\S]*\S)\s*\n\s*—\s*(\S.*)$/) ?? []
+  return caption ? { text, caption } : null
+}
+
+// An announcement, sermon points or any other typed text.
 export function textItem(text: Song): Item {
-  const slides = blocks(text.lyrics).map((b) => ({ text: b.text, caption: '' }))
+  const slides = blocks(text.lyrics).map((b) => captionOf(b.text) ?? { text: b.text, caption: '' })
   return { kind: 'text', title: text.title.trim() || 'Announcement', slides, song: text.id, ...ownTheme(text) }
 }
 
@@ -87,6 +93,7 @@ export function nameSlide(lyrics: string, cursor: number, section: string): { at
 // Cuts slides that have more than `most` lines; every part of a named section keeps its name.
 export function splitSlides(kind: Written, words: string, most: number): string {
   return blocks(words).flatMap(({ text }) => {
+    if (kind === 'text' && captionOf(text)) return [text] // a verse stays whole, with its reference
     const lines = text.split('\n')
     const name = kind === 'song' && isNamed(text) ? [lines.shift()!] : []
     const parts: string[] = []

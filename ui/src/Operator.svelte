@@ -465,7 +465,8 @@
       {#if editing}
         <div class="editor-box" hidden={!writing}>
           {#key editing}
-            <Editor {...editing} {themes} {themeOf} onshow={show} onsaved={written} onclose={() => (writing = false)}
+            <Editor {...editing} {themes} {themeOf} onshow={show} scheduled={!!editingId && schedule.some((i) => i.kind === editing?.kind && i.song === editingId)}
+                    onsaved={written} oncopy={(s) => edit(editing!.kind, s)} onschedule={(i) => (schedule = [...schedule, i])} onclose={() => (writing = false)}
                     ondeleted={() => { writing = false; editing = null; editingId = 0; wordsSaved++ }} />
           {/key}
         </div>

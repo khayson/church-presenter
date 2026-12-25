@@ -2,14 +2,17 @@
   import { invoke } from '@tauri-apps/api/core'
   import { ask, message } from '@tauri-apps/plugin-dialog'
   import { onDestroy, tick, untrack } from 'svelte'
+  import { copyTitle, readFile, slidesFrom, withVerses, type Found } from './notes'
   import Screen from './Screen.svelte'
-  import { blocks, fit, nameSlide, splitSlides, writtenItem, type Item, type Song, type Theme, type Written } from './types'
+  import { load } from './store'
+  import { blocks, fit, ref, nameSlide, splitSlides, writtenItem, type Item, type Song, type Theme, type Verse, type Written } from './types'
 
   // Where songs and texts are written. It takes the schedule's place, so everything that runs the service stays in reach,
   // and it saves by itself, so the operator can leave it at any moment.
-  // onsaved gets the item as it is now, the title it had, and the song this editor was opened with; themeOf says which theme it will use.
-  let { kind: openedKind, song: openedSong, themes, themeOf, onshow, onsaved, ondeleted, onclose }: {
-    kind: Written; song: Song; themes: Theme[]; themeOf: (item: Item) => Theme | null
+  // onsaved gets the item as it is now, the title it had, and the song this editor was opened with; themeOf says which theme it will use; scheduled, whether it is in the schedule.
+  let { kind: openedKind, song: openedSong, themes, themeOf, scheduled, onshow, onsaved, oncopy, onschedule, ondeleted, onclose }: {
+    kind: Written; song: Song; themes: Theme[]; themeOf: (item: Item) => Theme | null; scheduled: boolean
+    oncopy: (song: Song) => void; onschedule: (item: Item) => void
     onshow: (item: Item, at: number) => void; onsaved: (item: Item, was: string, opened: Song) => void; ondeleted: () => void; onclose: () => void
   } = $props()
 
@@ -21,9 +24,11 @@
   let song: Song = $state({ ...before })
   let status = $state('')
   let error = $state('')
+  let told = $state('') // what was just done with a paste or a file
   let cursor = $state(0)
   let box: HTMLTextAreaElement
   let heading: HTMLInputElement
+  let picker: HTMLInputElement
 
   const item = $derived(writtenItem(kind, song))
   const theme = $derived(themeOf(item))
@@ -41,6 +46,7 @@
   let queue = Promise.resolve() // one after the other, so a new song is never added twice
 
   function change() {
+    told = ''
     unsaved = true
     status = title ? 'Saving…' : 'Not saved: it is empty'
     clearTimeout(timer)
@@ -94,6 +100,69 @@
     cursor = start
   }
 
+  // The verses of the first spelling that is a real reference, in the Bible chosen under Scripture.
+  async function look(tries: string[]): Promise<Found> {
+    for (const query of tries) {
+      const found = await invoke<{ passage: boolean; verses: Verse[] }>('search', { bible: load('bible', 'kjv'), query })
+      if (found.passage) return found.verses.map((v) => ({ title: ref(v), text: v.text }))
+    }
+    return []
+  }
+
+  // Puts in what was pasted or opened, then makes it into slides. That is a second step, so one Ctrl+Z gives back the plain words.
+  async function bring(notes: string, from: number, to: number) {
+    const plain = notes.replace(/\r\n?/g, '\n')
+    put(from, to, plain)
+    if (kind === 'song') return
+    try {
+      const { words, added } = await withVerses(slidesFrom(plain), look)
+      if (song.lyrics.slice(from, from + plain.length) !== plain) return // typed in meanwhile
+      const before = song.lyrics.slice(0, from), after = song.lyrics.slice(from + plain.length)
+      const gap = (there: string, next: RegExp) => (there.trim() && !next.test(there) ? '\n\n' : '')
+      put(from, from + plain.length, gap(before, /\n\s*\n$/) + words + gap(after, /^\s*\n\s*\n/))
+      told = `${blocks(words).length} slides${added ? `, ${added} verse${added === 1 ? '' : 's'} put in` : ''}. Ctrl+Z gives the plain words back.`
+    } catch (e) {
+      error = String(e)
+    }
+  }
+
+  // A word or a line is pasted as usual; only a message or notes are made into slides.
+  function onpaste(e: ClipboardEvent) {
+    const notes = e.clipboardData?.getData('text/plain') ?? ''
+    if (kind === 'song' || (!notes.trim().includes('\n') && notes.length <= 220)) return
+    e.preventDefault()
+    bring(notes, box.selectionStart, box.selectionEnd)
+  }
+
+  async function openFile(e: Event & { currentTarget: HTMLInputElement }) {
+    const input = e.currentTarget
+    const file = input.files?.[0]
+    if (!file) return
+    try {
+      const notes = await readFile(file.name, new Uint8Array(await file.arrayBuffer()))
+      error = ''
+      if (!notes.trim()) throw new Error('There are no words in this file. They may be in a picture.')
+      await bring((song.lyrics.trim() ? '\n\n' : '') + notes, song.lyrics.trimEnd().length, song.lyrics.length)
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e)
+    }
+    input.value = '' // so the same file can be opened again
+  }
+
+  async function addVerses() {
+    try {
+      const was = song.lyrics
+      const { words, added } = await withVerses(was, look)
+      if (added && song.lyrics === was) put(0, was.length, words)
+      told = added ? `${added} verse${added === 1 ? '' : 's'} put in.` : 'No new verses found. Write them like John 3:16.'
+    } catch (e) {
+      error = String(e)
+    }
+  }
+
+  const scheduleIt = async () => { keep(); await queue; onschedule({ ...item, title }) }
+  const copy = async () => { keep(); await queue; oncopy({ ...$state.snapshot(song), id: 0, title: copyTitle(title) }) }
+
   async function preview() {
     keep()
     await queue // a new song first gets its number, so Preview follows what is typed next
@@ -125,7 +194,10 @@
 
   const changed = $derived(song.title !== before.title || song.lyrics !== before.lyrics || song.theme !== before.theme)
   const follow = (here: boolean) => (node: HTMLElement) => { if (here) node.scrollIntoView({ block: 'nearest' }) }
-  $effect(() => { (before.id ? box : heading).focus() })
+  $effect(() => untrack(() => {
+    ;(before.title ? box : heading).focus()
+    if (!before.id && before.lyrics) change() // a copy is kept at once
+  }))
 </script>
 
 <section class="editor panel" aria-labelledby="edit-h">
@@ -153,13 +225,17 @@
       <option value="">Split slides</option>
       {#each [2, 3, 4, 6] as n}<option value={n}>Every {n} lines</option>{/each}
     </select>
+    {#if kind === 'text'}<button disabled={!song.lyrics.trim()} onclick={addVerses} title="Puts in the words of every verse you mention, such as John 3:16">Add verses</button>{/if}
+    <button onclick={() => picker.click()} title="Word, PowerPoint or a text file">Open file</button>
+    <input type="file" accept=".docx,.pptx,.txt" hidden bind:this={picker} onchange={openFile} />
   </div>
+  {#if told}<p class="muted" role="status">{told}</p>{/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
 
   <div class="sheet">
-    <textarea bind:this={box} bind:value={song.lyrics} oninput={() => { cursor = box.selectionStart; change() }}
+    <textarea bind:this={box} bind:value={song.lyrics} {onpaste} oninput={() => { cursor = box.selectionStart; change() }}
       onkeyup={() => (cursor = box.selectionStart)} onclick={() => (cursor = box.selectionStart)} aria-label={kind === 'song' ? 'Lyrics' : 'Text'}
-      placeholder={kind === 'song' ? 'Type or paste the words.\n\nLeave an empty line to start a new slide.' : 'Type the text to show.\n\nLeave an empty line to start a new slide.'}></textarea>
+      placeholder={kind === 'song' ? 'Type or paste the words.\n\nLeave an empty line to start a new slide.' : 'Paste the message or the sermon notes here, open a Word file, or type.\n\nEvery point becomes a slide, and John 3:16 becomes the verse.'}></textarea>
     <ol class="tiles" aria-label="Slides">
       {#each item.slides as s, i}
         <li><button class="mini" class:here={i === at} aria-current={i === at} {@attach follow(i === at)} onclick={() => goTo(i)}>
@@ -174,7 +250,13 @@
   </div>
 
   <footer class="row">
-    <button onclick={remove}>Delete</button>
-    <button disabled={!item.slides.length} onclick={preview}>Show in Preview</button>
+    <div class="buttons">
+      <button onclick={remove}>Delete</button>
+      <button disabled={!item.slides.length} onclick={copy}>Make a copy</button>
+    </div>
+    <div class="buttons">
+      <button disabled={!item.slides.length || scheduled} onclick={scheduleIt}>{scheduled ? 'In the schedule' : 'Add to schedule'}</button>
+      <button disabled={!item.slides.length} onclick={preview}>Show in Preview</button>
+    </div>
   </footer>
 </section>

@@ -2,6 +2,7 @@
   import { invoke } from '@tauri-apps/api/core'
   import { open as chooseFile } from '@tauri-apps/plugin-dialog'
   import Icon from './Icon.svelte'
+  import { sunday } from './notes'
   import { writtenItem, type Item, type Song, type Written } from './types'
 
   // The song library, and the library of announcements and other texts. Writing happens in Editor.svelte.
@@ -35,6 +36,7 @@
     onshow(writtenItem(kind, song), 0)
   }
 
+  const write = (title: string) => onedit({ id: 0, title, lyrics: '', theme: null })
   const words = (song: Song) => writtenItem(kind, song).slides[0]?.text ?? ''
 
   async function importSongs() {
@@ -58,7 +60,13 @@
 
 <div class="searchbar">
   <input bind:value={query} placeholder="Search titles and words" aria-label="Search {names[1]}" />
-  <button onclick={() => onedit({ id: 0, title: '', lyrics: '', theme: null })}><Icon name="plus" />New {names[0]}</button>
+  {#if kind === 'song'}
+    <button onclick={() => write('')}><Icon name="plus" />New song</button>
+  {:else}
+    <!-- The same editor; the title says what it is and for which Sunday, so nobody has to type one. -->
+    <button onclick={() => write(`Announcements, ${sunday()}`)}><Icon name="plus" />New announcements</button>
+    <button onclick={() => write(`Sermon, ${sunday()}`)}><Icon name="plus" />New sermon</button>
+  {/if}
 </div>
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 <ul class="rows fill words" aria-label={names[1]}>
@@ -72,7 +80,7 @@
     </li>
   {:else}
     <li class="empty">{query ? `No ${names[1]} match.` : kind === 'song' ? 'The song library is empty. Press New song to write or paste one.'
-      : 'Announcements, prayer points and sermon points you write are kept here. Press New text to start one.'}</li>
+      : 'Announcements and sermons are kept here. Press New, then paste the message you were given, or open the Word file.'}</li>
   {/each}
 </ul>
 <div class="row">

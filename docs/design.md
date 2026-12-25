@@ -20,6 +20,8 @@ The transcript and the verses heard in it sit to the left of the live display (L
 
 Songs and texts are written in one editor (Editor.svelte), which takes the schedule's place and widens the right side. It never covers the desk: while a song is being written the operator can still find a verse (Ctrl+B goes to the Bible search from anywhere), use the verses heard, and press Next slide, Black and Clear. No other key pressed in the editor reaches the projector, Esc included. It saves as you type, so there is no Save button and nothing to answer before leaving; "Undo all" puts back what was there when it was opened. The slides are drawn beside the words. Preview and the schedule follow what is written; what is live never does. A song or text can have its own theme.
 
+Preparing before the service starts from what the operator is given, not from an empty slide (notes.ts). New announcements and New sermon are already titled for the coming Sunday. A pasted message or an opened Word or PowerPoint file is cleaned of WhatsApp's marks and cut into slides, one per point, and each Bible reference gets its verse in the Bible chosen under Scripture. The plain words go in first, so one Ctrl+Z brings them back. A last line that starts with a long dash is the small line under the slide. Nothing is reworded: only marks are taken off and slides cut.
+
 Sermons, the last library tab, is for after the service: every transcript by date, in one-minute paragraphs with the time and the verses under each. A sermon nobody named is called by its date.
 
 Things used every minute (tabs, Black, Clear) are large. Tools used now and then (Logo, Alert, Screens, Themes) are smaller, with the name under the icon.
