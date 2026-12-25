@@ -2,12 +2,16 @@ mod bible;
 mod easyworship;
 mod reference;
 mod songs;
+mod speech;
+mod spoken;
 
 use bible::{Bible, Verse};
 use serde::{Deserialize, Serialize};
 use songs::{Song, Songs};
+use speech::Speech;
+use spoken::Place;
 use std::{fs, path::Path, sync::Mutex};
-use tauri::{path::BaseDirectory, AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{ipc::{InvokeBody, Request}, path::BaseDirectory, AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 /// The two windows the congregation and the stage see.
 const OUTPUTS: [(&str, &str); 2] = [("live", "Live"), ("stage", "Stage")];
@@ -54,6 +58,7 @@ struct AppState {
     bibles: Mutex<Vec<Bible>>, // never empty; English first
     songs: Mutex<Songs>,
     output: Mutex<Output>,
+    speech: Mutex<Option<Speech>>, // running only while the operator listens
 }
 
 #[derive(Serialize)]
@@ -222,6 +227,76 @@ fn delete_song(id: i64, state: State<AppState>) -> Result<(), String> {
     state.songs.lock().unwrap().delete(id).map_err(|e| e.to_string())
 }
 
+/// Loads the speech model. Takes a few seconds, so it runs off the main thread.
+#[tauri::command(async)]
+fn start_speech(state: State<AppState>, app: AppHandle) -> Result<(), String> {
+    // shortcut: the installer doesn't carry the speech files (1.3 GB) yet; decide how to ship them before the first release.
+    let folder = if cfg!(debug_assertions) {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("speech")
+    } else {
+        app.path().resource_dir().map_err(|e| e.to_string())?.join("speech")
+    };
+    let mut speech = state.speech.lock().unwrap();
+    if speech.is_none() {
+        *speech = Some(Speech::start(&folder)?);
+    }
+    Ok(())
+}
+
+#[tauri::command(async)]
+fn stop_speech(state: State<AppState>) {
+    *state.speech.lock().unwrap() = None; // dropping it stops the engine
+}
+
+/// The words in a short WAV recording, sent as raw bytes because a list of numbers would be slow.
+#[tauri::command]
+async fn transcribe(request: Request<'_>, state: State<'_, AppState>) -> Result<String, String> {
+    let InvokeBody::Raw(wav) = request.body() else { return Err("transcribe needs a WAV recording".into()) };
+    // Only the port is taken out of the lock, so nothing waits while the engine works.
+    let port = state.speech.lock().unwrap().as_ref().map(|s| s.port).ok_or("The speech engine is not running.")?;
+    speech::transcribe(port, wav.clone()).await.map_err(|e| format!("The speech engine stopped answering: {e}"))
+}
+
+#[derive(Serialize)]
+struct Heard {
+    verses: Vec<Verse>,
+    quoted: bool, // recognised by its words, not by its reference
+}
+
+#[derive(Serialize)]
+struct Detected {
+    heard: Vec<Heard>,
+    place: Place, // give it back with the next phrase
+}
+
+/// The passages in what the preacher said, shown in the chosen Bible.
+#[tauri::command(async)]
+fn detect(bible: String, text: String, mut place: Place, state: State<AppState>) -> Result<Detected, String> {
+    let bibles = state.bibles.lock().unwrap();
+    let chosen = find(&bibles, &bible);
+    let mut heard = Vec::new();
+    for r in spoken::references(&text, &mut place) {
+        let verses = chosen.passage(&r).map_err(|e| e.to_string())?;
+        if !verses.is_empty() {
+            heard.push(Heard { verses, quoted: false }); // otherwise there is no such verse: misheard
+        }
+    }
+    // A quotation doesn't move `place`: after quoting a psalm, "verse 17" still means the open chapter.
+    // The engine listens in English, so quotations are looked for in the English Bible.
+    if let Some(verse) = bibles[0].quoted(&text).map_err(|e| e.to_string())? {
+        let same = |v: &Verse| (v.book, v.chapter, v.verse) == (verse.book, verse.chapter, verse.verse);
+        if !heard.iter().any(|h| h.verses.iter().any(same)) {
+            let r = reference::Reference { book: verse.book, chapter: verse.chapter, verse: Some(verse.verse), end: None };
+            let mut verses = chosen.passage(&r).map_err(|e| e.to_string())?;
+            if verses.is_empty() {
+                verses.push(verse); // the Twi Bibles join a few verses; then English is better than nothing
+            }
+            heard.push(Heard { verses, quoted: true });
+        }
+    }
+    Ok(Detected { heard, place })
+}
+
 /// Opens every Bible file in the folder, English first.
 fn open_bibles(folder: &Path) -> Result<Vec<Bible>, String> {
     let entries = fs::read_dir(folder).map_err(|e| format!("cannot read {}: {e}", folder.display()))?;
@@ -251,7 +326,7 @@ pub fn run() {
             fs::create_dir_all(&data)?;
             let songs = Songs::open(&data.join("songs.sqlite"))
                 .map_err(|e| format!("cannot open the song library in {}: {e}", data.display()))?;
-            app.manage(AppState { bibles: Mutex::new(bibles), songs: Mutex::new(songs), output: Mutex::new(Output::default()) });
+            app.manage(AppState { bibles: Mutex::new(bibles), songs: Mutex::new(songs), output: Mutex::new(Output::default()), speech: Mutex::new(None) });
 
             // Both outputs start hidden; the operator window places them (place_output) once it knows the saved choice.
             for (label, title) in OUTPUTS {
@@ -280,7 +355,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             search, bibles, books, adjacent, set_output, get_output, screens, place_output, write_schedule, read_schedule,
-            list_songs, save_song, delete_song, import_easyworship
+            list_songs, save_song, delete_song, import_easyworship, start_speech, stop_speech, transcribe, detect
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

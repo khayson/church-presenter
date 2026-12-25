@@ -54,16 +54,44 @@ input:not([type]), textarea, select { min-height: 36px; padding: 5px 11px; backg
 
 /* The desk:
    top bar: library tabs, projector controls
-   live display           ┃ output (tally light)
+   transcript ┃ live      ┃ output
    ━━━━━━━━━━━━━━━━━━━    ┃ ━━━━━━━━
    library ┃ preview      ┃ schedule
-   Each ┃ and ━ is a Splitter; --main, --live, --library and --output are the sizes it sets, in % of its grid. */
+   Each ┃ and ━ is a Splitter; --main, --live, --listen, --library and --output are the sizes it sets, in % of its grid. */
 .operator { display: grid; height: 100vh; grid-template-rows: auto minmax(0, 1fr); gap: 4px; }
 .body { display: grid; min-height: 0; grid-template-columns: var(--main) 4px minmax(0, 1fr); }
 .main, .side { display: grid; min-height: 0; min-width: 0; }
 .main { grid-template-rows: var(--live) 4px minmax(0, 1fr); }
 .side { grid-template-rows: var(--output) 4px minmax(0, 1fr); }
 .bench { display: grid; min-height: 0; grid-template-columns: var(--library) 4px minmax(0, 1fr); }
+.now-row { display: grid; min-height: 0; grid-template-columns: var(--listen) 4px minmax(0, 1fr); }
+.now-row.alone { grid-template-columns: minmax(0, 1fr); }
+.pane-box { container-type: size; min-width: 0; min-height: 0; }
+.pane-box[hidden] { display: none; }
+/* Transcript beside the verses heard; under each other when there is no room. */
+.listen { display: grid; height: 100%; gap: 4px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@container (width < 26rem) {
+  .listen { grid-template-columns: minmax(0, 1fr); grid-template-rows: repeat(2, minmax(0, 1fr)); }
+  /* Start and Stop move up beside the title, so the words keep their room. */
+  .listen .panel { position: relative; }
+  .listen .head .muted { display: none; }
+  .listen .mic { position: absolute; top: 0; right: 0; left: 6.5rem; justify-content: end; padding: 4px 8px; }
+}
+.listen .head { justify-content: space-between; }
+.said { padding: 0 14px 8px; }
+.said p + p { margin-top: 6px; }
+.said p:last-child { color: var(--text); }
+.said p { color: var(--muted); }
+.said .error { color: #ff9ea1; }
+.mic { display: flex; align-items: center; gap: 10px; padding: 8px 14px 10px; }
+.mic meter { flex: 1 1 3rem; min-width: 2.5rem; height: 8px; }
+.mic select { flex: 1 1 6rem; min-width: 0; }
+.rows .found { display: flex; gap: 2px; }
+.found button:first-child { display: block; flex: 1; min-width: 0; }
+.found strong { display: flex; gap: 8px; }
+.found em { color: var(--muted); font-style: normal; font-weight: 400; }
+.found span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.rows .found .now { width: auto; align-items: center; padding: 0 9px; }
 .splitter { position: relative; z-index: 1; cursor: col-resize; touch-action: none; }
 .splitter.rows { cursor: row-resize; }
 .splitter::before { content: ''; position: absolute; inset: 0 -4px; } /* easier to grab than the 4px seam looks */
@@ -124,6 +152,7 @@ h2 { margin: 0; font-size: 16px; font-weight: 600; overflow: hidden; text-overfl
 .tools button { flex-direction: column; gap: 2px; min-width: 60px; min-height: 44px; padding: 0 8px; background: var(--row); font-size: 13px; line-height: 1.2; }
 .tools button:hover:not(:disabled) { background: var(--hover); }
 .tools button[aria-pressed='true'] { background: var(--gold); color: #1a1405; }
+.tools .shows[aria-pressed='true'] { background: var(--hover); color: var(--text); } /* only opens a section, so not gold */
 .views { display: flex; gap: 2px; margin: -4px 0 -4px auto; }
 .views button { min-height: 30px; padding: 0 8px; background: none; color: var(--muted); }
 .views button[aria-pressed='true'] { background: var(--raised); color: var(--text); }
@@ -132,7 +161,7 @@ h2 { margin: 0; font-size: 16px; font-weight: 600; overflow: hidden; text-overfl
 .designer .topbar { padding: 6px 14px; border-radius: 10px; }
 .designer .topbar .muted { flex: 1; }
 .outputs button[aria-pressed='true'] { background: var(--gold); color: #1a1405; }
-@container (width < 58rem) { .outputs .txt { display: none; } }
+@container (width < 66rem) { .outputs .txt { display: none; } .tools button { min-width: 50px; padding: 0 5px; } }
 .popover { position-area: bottom span-left; inset: auto; margin: 6px 0; width: min(26rem, 90vw); padding: 16px; border: 1px solid #6a665f; border-radius: 10px; background: var(--panel); color: var(--text); }
 .popover:popover-open { display: grid; gap: 12px; }
 .popover label { display: grid; gap: 4px; }

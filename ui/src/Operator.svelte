@@ -3,6 +3,7 @@
   import { listen } from '@tauri-apps/api/event'
   import { ask, message, open, save as chooseSave } from '@tauri-apps/plugin-dialog'
   import Icon from './Icon.svelte'
+  import Listen from './Listen.svelte'
   import MediaTab from './MediaTab.svelte'
   import Screen from './Screen.svelte'
   import ScriptureTab from './ScriptureTab.svelte'
@@ -50,14 +51,16 @@
   let schedulePath: string | null = $state(load('schedulePath', null))
 
   // Section sizes in % (see Splitter.svelte); the defaults are also what a double-click resets to.
-  const DEFAULT = { main: 77, live: 46, library: 64, output: 52 }
-  let layout = $state(load('desk', DEFAULT))
+  const DEFAULT = { main: 77, live: 46, listen: 50, library: 64, output: 52 }
+  let layout = $state({ ...DEFAULT, ...load('desk', DEFAULT) }) // sizes saved before a section existed don't have it
   let liveView: 'list' | 'slides' = $state(load('liveView', 'list'))
+  let listenOpen: boolean = $state(load('listenOpen', true))
   let designer: HTMLDialogElement
 
   $effect(() => save('schedule', schedule))
   $effect(() => save('desk', layout))
   $effect(() => save('liveView', liveView))
+  $effect(() => save('listenOpen', listenOpen))
   $effect(() => save('logo', logo))
   $effect(() => save('schedulePath', schedulePath))
   $effect(() => save('themes', themes))
@@ -258,7 +261,7 @@
   </label>
 {/snippet}
 
-<main class="operator" style:--main="{layout.main}%" style:--live="{layout.live}%" style:--library="{layout.library}%" style:--output="{layout.output}%">
+<main class="operator" style:--main="{layout.main}%" style:--live="{layout.live}%" style:--listen="{layout.listen}%" style:--library="{layout.library}%" style:--output="{layout.output}%">
   <header class="topbar">
     <div class="tabs" role="tablist" aria-label="Library">
       {#each tabs as [kind, name]}
@@ -274,6 +277,7 @@
       <button disabled={!live && !black && !logoOn} aria-label="Clear" onclick={clear} title="Take everything off the screen (Esc)"><Icon name="clear" /><span class="txt">Clear</span></button>
     </div>
     <div class="tools" role="group" aria-label="Tools">
+      <button class="shows" aria-label="Listen" aria-pressed={listenOpen} onclick={() => (listenOpen = !listenOpen)} title="Show or hide the transcript and the verses heard"><Icon name="mic" /><span class="txt">Listen</span></button>
       <button aria-label="Logo" onclick={toggleLogo} aria-pressed={logoOn} title={logo ? 'Show the logo instead of the slide' : 'Choose a logo picture'}><Icon name="logo" /><span class="txt">Logo</span></button>
       <button aria-label="Alert" popovertarget="alert-pop" aria-pressed={!!alert}><Icon name="alert" /><span class="txt">Alert</span></button>
       <button aria-label="Screens" popovertarget="screens-pop" onclick={findScreens}><Icon name="monitor" /><span class="txt">Screens</span></button>
@@ -297,6 +301,10 @@
 
   <div class="body">
     <div class="main">
+      <div class="now-row" class:alone={!listenOpen}>
+      <!-- Hidden instead of removed, so closing it doesn't stop listening or lose the transcript. -->
+      <div class="pane-box" hidden={!listenOpen}><Listen onshow={show} onlive={goLive} /></div>
+      {#if listenOpen}<Splitter bind:value={layout.listen} min={25} max={70} reset={DEFAULT.listen} label="Resize the transcript and verses heard" />{/if}
       <section class="panel" aria-labelledby="live-h">
         <header class="head"><h2 id="live-h">Live display</h2><span class="item-title">{live?.title ?? ''}</span>
           <div class="views" role="group" aria-label="Show what is live as">
@@ -338,6 +346,7 @@
           {/if}
         </div>
       </section>
+      </div>
 
       <Splitter bind:value={layout.live} min={20} max={75} reset={DEFAULT.live} rows label="Resize the live display" />
 

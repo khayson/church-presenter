@@ -102,6 +102,51 @@ impl Bible {
         let rows = stmt.query_map((fts_query.join(" ") + "*", limit), |row| self.to_verse(row))?;
         rows.collect()
     }
+
+    /// The verse somebody is quoting: at least six words in a row are the same.
+    pub fn quoted(&self, text: &str) -> rusqlite::Result<Option<Verse>> {
+        let said = words(text);
+        // Short words are in almost every verse, so they only slow the search down.
+        let mut telling: Vec<String> = said.iter().filter(|w| w.len() > 3).map(|w| format!("\"{w}\"")).collect();
+        telling.sort();
+        telling.dedup();
+        if telling.len() < 2 {
+            return Ok(None);
+        }
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT {COLUMNS} FROM verses_fts JOIN verses v ON v.rowid = verses_fts.rowid
+             WHERE verses_fts MATCH ?1 ORDER BY rank LIMIT 40"
+        ))?;
+        let found = stmt.query_map([telling.join(" OR ")], |row| self.to_verse(row))?.collect::<rusqlite::Result<Vec<_>>>()?;
+        let runs: Vec<usize> = found.iter().map(|v| longest_run(&said, &words(&v.text))).collect();
+        let best = runs.iter().copied().max().unwrap_or(0);
+        // A run that many verses share is a stock phrase ("and it came to pass in those days"), not a quotation.
+        if best < 6 || runs.iter().filter(|r| **r == best).count() > 3 {
+            return Ok(None);
+        }
+        Ok(found.into_iter().zip(runs).find(|(_, run)| *run == best).map(|(verse, _)| verse))
+    }
+}
+
+fn words(text: &str) -> Vec<String> {
+    plain_letters(text).to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(String::from).collect()
+}
+
+/// The most words in a row that both have.
+fn longest_run(a: &[String], b: &[String]) -> usize {
+    let mut best = 0;
+    let mut before = vec![0; b.len() + 1]; // before[j + 1] = length of the run that ends at the previous word of a and b[j]
+    for x in a {
+        let mut now = vec![0; b.len() + 1];
+        for (j, y) in b.iter().enumerate() {
+            if x == y {
+                now[j + 1] = before[j] + 1;
+                best = best.max(now[j + 1]);
+            }
+        }
+        before = now;
+    }
+    best
 }
 
 #[cfg(test)]
@@ -177,6 +222,17 @@ mod tests {
         assert_eq!(next("1 Cor 13:1"), None); // last verse in the file
         assert_eq!(prev("John 4:1").as_deref(), Some("John 3:18"));
         assert_eq!(prev("John 3:15"), None);
+    }
+
+    #[test]
+    fn recognises_a_quotation() {
+        let b = test_bible();
+        let quoted = |text: &str| b.quoted(text).unwrap().map(|v| refs(&[v])[0].clone());
+        // Another translation's ending doesn't matter.
+        assert_eq!(quoted("You know it: for God so loved the world, that he gave his one and only Son").as_deref(), Some("John 3:16"));
+        assert_eq!(quoted("The world needs God and his Son"), None);
+        assert_eq!(quoted("\"God AND ("), None);
+        assert_eq!(quoted(""), None);
     }
 
     #[test]

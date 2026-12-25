@@ -75,9 +75,13 @@ pub fn find_book(name: &str) -> Option<u8> {
     if input.is_empty() {
         return None;
     }
-    NAMES.iter().find(|(n, _)| *n == input)
-        .or_else(|| NAMES.iter().find(|(n, _)| n.starts_with(&input)))
-        .map(|(_, num)| *num)
+    exact_book(name).or_else(|| NAMES.iter().find(|(n, _)| n.starts_with(&input)).map(|(_, num)| *num))
+}
+
+/// The book with exactly this name, in any of the languages.
+pub fn exact_book(name: &str) -> Option<u8> {
+    let input = normalize(name);
+    NAMES.iter().find(|(n, _)| *n == input).map(|(_, num)| *num)
 }
 
 /// Every book with a name that starts with the input, in Bible order. The number may be left out: "Cor" finds both letters.
