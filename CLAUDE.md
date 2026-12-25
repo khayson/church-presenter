@@ -13,9 +13,9 @@ The team is new to Rust: keep Rust simple and readable, no clever generics or ma
 - Bibles: one SQLite file per translation: `meta(name, abbrev, lang)` and `verses(book, chapter, verse, text)` + FTS5 full-text search
 - Ship only public-domain Bibles (KJV, ASV, WEB). Others come in through an importer (USFM / OSIS / Zefania XML). Twi/Fante only with Bible Society of Ghana permission.
 - Reference parser handles English and Twi book names ("John 3:16", "Yohane 3:16")
-- Fonts must support ɛ and ɔ (Twi): use Noto Sans
+- Fonts must support ɛ and ɔ (Twi). Only add a font after checking it has ɛ ɔ Ɛ Ɔ; most don't (ui/src/themes.ts)
 - Three output windows driven by one shared "live state": Live (projector), Stage (preacher/singers), Stream (lower-third for broadcast)
-- Operator window: Library (tabs: Scripture, Songs, Text, Media) → Preview → Live, with a Schedule for the service order. Sections are resizable (Splitter.svelte). Projector controls: Alert, Logo, Black, Clear, Outputs on/off. Not Bible-centred: everything is an Item made of Slides (ui/src/types.ts); the live state is one `Output` (slide, next, black, logo, alert)
+- Operator window: Library (tabs: Scripture, Songs, Text, Media, Themes) → Preview → Live, with a Schedule for the service order. Sections are resizable (Splitter.svelte). Projector controls: Alert, Logo, Black, Clear, Screens (which monitor each output uses). Not Bible-centred: everything is an Item made of Slides (ui/src/types.ts); the look is a Theme per kind of item, copied when it goes live; the live state is one `Output` (slide, next, black, logo, alert, theme, paused, restarts)
 
 ## Phases
 1. Bible engine + operator UI + Live/Stage outputs  ← current
@@ -26,3 +26,4 @@ The team is new to Rust: keep Rust simple and readable, no clever generics or ma
 ## Rules
 - Every feature must be usable in a real service before the next phase starts
 - Add a test for every parser and any database code
+- Read docs/design.md before changing how anything looks

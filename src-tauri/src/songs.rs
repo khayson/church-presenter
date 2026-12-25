@@ -49,6 +49,22 @@ impl Songs {
         }
     }
 
+    /// Adds imported songs and returns how many were new; a song already here with the same title and lyrics is skipped.
+    pub fn import(&mut self, songs: &[Song]) -> rusqlite::Result<usize> {
+        // A transaction: either every song goes in or, on an error, none does.
+        let tx = self.conn.transaction()?;
+        let mut added = 0;
+        for song in songs {
+            added += tx.execute(
+                "INSERT INTO songs (title, lyrics) SELECT ?1, ?2
+                 WHERE NOT EXISTS (SELECT 1 FROM songs WHERE title = ?1 AND lyrics = ?2)",
+                params![song.title, song.lyrics],
+            )?;
+        }
+        tx.commit()?;
+        Ok(added)
+    }
+
     pub fn delete(&self, id: i64) -> rusqlite::Result<()> {
         self.conn.execute("DELETE FROM songs WHERE id = ?1", [id])?;
         Ok(())
@@ -85,6 +101,15 @@ mod tests {
 
         songs.delete(id).unwrap();
         assert_eq!(songs.list("").unwrap().len(), 1);
+    }
+
+    #[test]
+    fn importing_twice_adds_nothing_the_second_time() {
+        let mut songs = library();
+        let new = [song("Agnus Dei", "Alleluia"), song("Agnus Dei", "Another version")];
+        assert_eq!(songs.import(&new).unwrap(), 2);
+        assert_eq!(songs.import(&new).unwrap(), 0);
+        assert_eq!(songs.list("").unwrap().len(), 2);
     }
 
     #[test]

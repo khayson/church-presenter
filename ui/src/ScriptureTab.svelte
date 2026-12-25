@@ -53,7 +53,7 @@
   {:else}
     {#if !error}
       <li class="empty">
-        <p>Type a reference or words, then press Enter. Or try one:</p>
+        <p>Type a reference or a few words you remember. For example:</p>
         <div class="examples">
           {#each examples as example}
             <button onclick={() => { query = example; search() }}>{example}</button>

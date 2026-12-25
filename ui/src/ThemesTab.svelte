@@ -1,0 +1,86 @@
+<script lang="ts">
+  import { ask, open } from '@tauri-apps/plugin-dialog'
+  import Screen from './Screen.svelte'
+  import { FONTS, fontName, type ThemeFor } from './themes'
+  import { fileName, type Theme } from './types'
+
+  let { themes = $bindable(), themeFor = $bindable() }: { themes: Theme[]; themeFor: ThemeFor } = $props()
+
+  let picked = $state(themes[0].id)
+  const theme = $derived(themes.find((t) => t.id === picked) ?? themes[0])
+
+  // Real words in both languages, so the letters that matter here are on show.
+  const sample = { text: 'For God so loved the world\nYɛda wo ase, Ɔsoro Hene', caption: 'John 3:16' }
+  const kinds: [keyof ThemeFor, string][] = [['scripture', 'Scripture'], ['song', 'Songs'], ['text', 'Text']]
+
+  function copy() {
+    const id = Math.max(...themes.map((t) => t.id)) + 1
+    themes.push({ ...$state.snapshot(theme), id, name: `${theme.name} copy` })
+    picked = id
+  }
+
+  async function remove() {
+    if (!(await ask(`Delete the theme "${theme.name}"?`, { title: 'Delete theme', kind: 'warning' }))) return
+    const gone = theme.id
+    themes = themes.filter((t) => t.id !== gone)
+    for (const [kind] of kinds) if (themeFor[kind] === gone) themeFor[kind] = themes[0].id
+    picked = themes[0].id
+  }
+
+  async function choosePicture() {
+    const chosen = await open({ title: 'Choose a background picture', filters: [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp'] }] })
+    if (chosen) theme.picture = chosen
+  }
+</script>
+
+<div class="themes">
+  <ul class="tiles" aria-label="Themes">
+    {#each themes as t (t.id)}
+      {@const uses = kinds.filter(([kind]) => themeFor[kind] === t.id).map(([, name]) => name)}
+      <li>
+        <button class="mini" class:active={t.id === theme.id} aria-pressed={t.id === theme.id} onclick={() => (picked = t.id)}>
+          <Screen slide={sample} theme={t} />
+          <span class="strip"><span class="grow">{t.name}</span>{uses.join(', ')}</span>
+        </button>
+      </li>
+    {/each}
+  </ul>
+
+  <form class="fields" onsubmit={(e) => e.preventDefault()}>
+    <label>Name <input bind:value={theme.name} /></label>
+    <fieldset>
+      <legend>Use for</legend>
+      {#each kinds as [kind, name]}
+        <!-- Every kind always has a theme, so the box that is in use can only be moved by ticking it on another theme. -->
+        <label class="check"><input type="checkbox" checked={themeFor[kind] === theme.id} disabled={themeFor[kind] === theme.id}
+          onchange={() => (themeFor[kind] = theme.id)} />{name}</label>
+      {/each}
+    </fieldset>
+    <label>Font
+      <select bind:value={theme.font}>{#each FONTS as f}<option value={f}>{fontName(f)}</option>{/each}</select>
+    </label>
+    <label>Thickness <input type="range" min="300" max="900" step="100" bind:value={theme.weight} /></label>
+    <label>Largest text size <input type="range" min="3" max="11" step="0.5" bind:value={theme.size} /></label>
+    <label>Lines start
+      <select bind:value={theme.align}><option value="center">Centred</option><option value="left">On the left</option></select>
+    </label>
+    <label>Text sits
+      <select bind:value={theme.place}><option value="top">At the top</option><option value="center">In the middle</option><option value="bottom">At the bottom</option></select>
+    </label>
+    <label>Text colour <input type="color" bind:value={theme.color} /></label>
+    <label>Background colour <input type="color" bind:value={theme.background} /></label>
+    <div class="field">Background picture
+      <span class="buttons">
+        <button type="button" onclick={choosePicture}>{theme.picture ? 'Change' : 'Choose'}</button>
+        {#if theme.picture}<button type="button" onclick={() => (theme.picture = null)} title={fileName(theme.picture)}>Remove</button>{/if}
+      </span>
+    </div>
+    {#if theme.picture}
+      <label>Cover the picture <input type="range" min="0" max="1" step="0.05" bind:value={theme.dim} /></label>
+    {/if}
+    <div class="buttons">
+      <button type="button" onclick={copy}>Make a copy</button>
+      <button type="button" disabled={themes.length === 1} onclick={remove}>Delete theme</button>
+    </div>
+  </form>
+</div>

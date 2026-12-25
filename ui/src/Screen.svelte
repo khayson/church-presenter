@@ -1,34 +1,53 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import { convertFileSrc } from '@tauri-apps/api/core'
-  import { fit, isVideo, type Slide } from './types'
+  import { fit, isVideo, type Slide, type Theme } from './types'
 
-  // One renderer for the projector and both operator monitors, so Preview and Live look exactly like the real screen.
-  // video: 'sound' on the projector, 'muted' in the operator's Live monitor, 'still' (first frame) everywhere else.
-  let { slide, hint = '', video = 'still', black = false, logo = null, alert = null }: {
-    slide: Slide | null; hint?: string; video?: 'sound' | 'muted' | 'still'
-    black?: boolean; logo?: string | null; alert?: string | null
+  // One renderer for the projector, the Live monitor and every slide miniature, so they all look exactly like the real screen.
+  // video: 'sound' on the projector, 'muted' in the operator's Live monitor, 'still' (one frame) everywhere else.
+  let { slide, theme = null, video = 'still', black = false, logo = null, alert = null, paused = false, restarts = 0 }: {
+    slide: Slide | null; theme?: Theme | null; video?: 'sound' | 'muted' | 'still'
+    black?: boolean; logo?: string | null; alert?: string | null; paused?: boolean; restarts?: number
   } = $props()
 
-  const src = (path: string) => convertFileSrc(path)
+  let player: HTMLVideoElement | undefined = $state()
+
+  $effect(() => {
+    if (!player || video === 'still') return
+    if (paused) player.pause()
+    else player.play().catch(() => {}) // rejected only when the video is taken off before it starts
+  })
+  $effect(() => {
+    if (!restarts || !player || video === 'still') return
+    player.currentTime = 0
+    if (!untrack(() => paused)) player.play().catch(() => {}) // a video that has ended does not start again by itself
+  })
+
+  const themed = $derived(!black && !logo && slide && !slide.media ? theme : null)
+  const place = { top: 'flex-start', center: 'center', bottom: 'flex-end' }
 </script>
 
-<div class="screen">
+<div class="screen" class:left={themed?.align === 'left'} style:color={themed?.color} style:background-color={themed?.background}
+     style:font-family={themed && `'${themed.font}', 'Noto Sans Variable', sans-serif`} style:font-weight={themed?.weight}
+     style:justify-content={themed && place[themed.place]}>
   {#if black}
     <!-- Black hides everything, the alert included. -->
   {:else if logo}
-    <img class="media" src={src(logo)} alt="" />
+    <img class="media" src={convertFileSrc(logo)} alt="" />
   {:else if slide}
     {#if slide.media && isVideo(slide.media)}
       <!-- #t=0.1 makes a still show a real frame instead of a black one. -->
-      <video class="media" src={video === 'still' ? `${src(slide.media)}#t=0.1` : src(slide.media)}
-             autoplay={video !== 'still'} muted={video !== 'sound'} preload="auto"></video>
+      <!-- svelte-ignore a11y_media_has_caption -->
+      <video class="media" bind:this={player} src={convertFileSrc(slide.media) + (video === 'still' ? '#t=0.1' : '')}
+             muted={video !== 'sound'} preload={video === 'still' ? 'metadata' : 'auto'}></video>
     {:else if slide.media}
-      <img class="media" src={src(slide.media)} alt="" />
+      <img class="media" src={convertFileSrc(slide.media)} alt="" />
+    {:else if themed?.picture}
+      <img class="media backdrop" src={convertFileSrc(themed.picture)} alt="" />
+      <div class="media" style:background-color={themed.background} style:opacity={themed.dim}></div>
     {/if}
-    {#if slide.text}<p style:--f={fit(slide.text)}>{slide.text}</p>{/if}
+    {#if slide.text}<p style:--f={fit(slide.text, themed?.size)}>{slide.text}</p>{/if}
     {#if slide.caption}<small>{slide.caption}</small>{/if}
-  {:else if hint}
-    <span class="hint">{hint}</span>
   {/if}
   {#if alert && !black}
     <div class="alert"><span>{alert}</span></div>

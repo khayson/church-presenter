@@ -15,11 +15,15 @@
 - Pop-up dialogs at start-up and on close.
 
 ## Our rules
-- **One bold thing:** broadcast tally lights. Preview has a green tally edge, Live has a red one, but only while something is on screen. Everything else stays quiet.
-- **Colour (named):** ground `#1A1C21`, surface `#22252B`, raised `#2B2F36`, line `#363B44`, text `#E8EAED`, muted `#9AA1AC`, tally red `#E5484D`, tally green `#46A758`, focus blue `#5B8DEF`. Colour is never the only signal: tallies come with words ("Live", "Preview").
-- **Type:** Segoe UI Variable for the desk (native to Windows 11, real weights); Noto Sans only on the projector screens (ɛ, ɔ). Scale 12 / 14 / 16 / 20. Sentence case everywhere: no all-caps labels, no middle-dot strings, no arrow-suffixed buttons.
-- **Icons:** one outline set (Lucide paths, 2 px stroke), always paired with a label or an accessible name. No emoji.
-- **Spacing:** 4 / 8 / 12 / 16 / 24 px.
-- **Motion:** none on load. A 120 ms tally fade when Live changes is the only animation; it is turned off when the system asks for reduced motion.
-- **Safety:** nothing reaches Live without Go Live, a double-click or Ctrl+Enter. Esc clears.
-- **Content-agnostic:** every item is a list of slides; the library has one tab per content type.
+- **One bold thing:** the whole top bar is the tally light. It is solid red, with the title in words, whenever the congregation can see something, and grey when they can't. Everything else stays quiet.
+- **Red and green mean one thing each:** red is Live, green is Preview (the slide, the schedule number, the chosen row). Go live is red because it causes red. No other colours on the desk, and colour never stands alone: the words are always there too.
+- **Slides look like slides:** every slide is a true miniature drawn by the projector's own renderer (Screen.svelte), never a text summary. What the operator sees is what the hall gets.
+- **Greys:** neutral, no blue tint, like a video grading desk, so pictures are judged in their true colours. The values are at the top of ui/src/app.css.
+- **Panels, not cards:** flat regions that meet at dark seams, and the seams are what you drag to resize. No floating rounded boxes, shadows, gradients or coloured edge stripes.
+- **Type:** Source Sans 3 on the desk, 17 px, bold for titles. The projector uses the theme's font. Every font must have ɛ ɔ Ɛ Ɔ. Sentence case everywhere: no all-caps labels, no middle-dot strings, no arrows on buttons.
+- **Words:** say what it does ("Show alert", "Projector is off"). Empty areas say what to do next.
+- **Icons:** one outline set (Lucide paths), with a label or an accessible name. No emoji.
+- **Targets:** buttons are 40 px tall (32 px for the schedule file buttons).
+- **Motion:** none, except the 120 ms change of the tally bar; it is off when the system asks for reduced motion.
+- **Safety:** nothing reaches Live without Go live, a double-click or Ctrl+Enter. Esc clears. Editing a theme never changes what is already live.
+- **Content-agnostic:** every item is a list of slides; the library has one tab per kind of content.

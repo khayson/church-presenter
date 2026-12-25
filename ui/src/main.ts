@@ -1,5 +1,8 @@
 import { mount } from 'svelte'
 import { getCurrentWindow } from '@tauri-apps/api/window'
+import '@fontsource-variable/source-sans-3'
+import '@fontsource-variable/noto-sans'
+import '@fontsource-variable/noto-serif'
 import './app.css'
 import Operator from './Operator.svelte'
 import Live from './Live.svelte'

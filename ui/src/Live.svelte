@@ -12,5 +12,6 @@
 
 <!-- No hint: the congregation sees plain black when nothing is live. -->
 <main class="live">
-  <Screen slide={out?.slide ?? null} black={out?.black} logo={out?.logo} alert={out?.alert} video="sound" />
+  <Screen slide={out?.slide ?? null} black={out?.black} logo={out?.logo} alert={out?.alert}
+    theme={out?.theme} paused={out?.paused} restarts={out?.restarts} video="sound" />
 </main>

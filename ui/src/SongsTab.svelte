@@ -1,6 +1,6 @@
 <script lang="ts">
   import { invoke } from '@tauri-apps/api/core'
-  import { ask } from '@tauri-apps/plugin-dialog'
+  import { ask, open as chooseFile } from '@tauri-apps/plugin-dialog'
   import Icon from './Icon.svelte'
   import { songItem, type Item, type Song } from './types'
 
@@ -12,6 +12,7 @@
   let song: Song = $state(blank()) // the song in the editor
   let changed = $state(false)
   let error = $state('')
+  let notice = $state('')
   const slides = $derived(songItem(song).slides.length)
 
   async function refresh() {
@@ -48,6 +49,24 @@
     }
   }
 
+  async function importSongs() {
+    const path = await chooseFile({
+      title: 'Choose Songs.db from EasyWorship',
+      defaultPath: String.raw`C:\Users\Public\Documents\Softouch\EasyWorship`,
+      filters: [{ name: 'EasyWorship songs', extensions: ['db'] }],
+    })
+    if (!path) return
+    error = notice = ''
+    try {
+      const [found, added] = await invoke<[number, number]>('import_easyworship', { path })
+      notice = `Added ${added} song${added === 1 ? '' : 's'} from EasyWorship.${found > added ? ` ${found - added} were already here.` : ''}`
+      query = ''
+      await refresh()
+    } catch (e) {
+      error = String(e)
+    }
+  }
+
   async function remove() {
     if (!(await ask(`Delete "${song.title}" from the song library? This cannot be undone.`, { title: 'Delete song', kind: 'warning' }))) return
     try {
@@ -73,7 +92,10 @@
         <li class="empty">{query ? 'No songs match.' : 'The song library is empty. Type a song on the right and save it.'}</li>
       {/each}
     </ul>
-    <span class="muted count">{songs.length} song{songs.length === 1 ? '' : 's'}</span>
+    <div class="row">
+      <span class="muted" role="status">{notice || `${songs.length} song${songs.length === 1 ? '' : 's'}`}</span>
+      <button onclick={importSongs}>Import from EasyWorship</button>
+    </div>
   </div>
 
   <div class="textform">
@@ -84,7 +106,7 @@
     <div class="row">
       <span class="muted">{slides} slide{slides === 1 ? '' : 's'}{changed ? ', not saved' : ''}</span>
       <div class="buttons">
-        <button disabled={!song.id} onclick={remove}><Icon name="x" />Delete</button>
+        <button disabled={!song.id} onclick={remove}>Delete</button>
         <button disabled={!slides} onclick={() => onshow(songItem(song), 0)}>Show in Preview</button>
         <button class="primary" disabled={!changed || !song.title.trim()} onclick={saveSong}>Save song</button>
       </div>
