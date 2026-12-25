@@ -15,7 +15,7 @@ The team is new to Rust: keep Rust simple and readable, no clever generics or ma
 - Reference parser handles English, Twi (Asante, Akuapem) and Fante book names ("John 3:16", "Yohane 3:16")
 - Fonts must support ɛ and ɔ (Twi). Only add a font after checking it has ɛ ɔ Ɛ Ɔ; most don't (ui/src/themes.ts)
 - Three output windows driven by one shared "live state": Live (projector), Stage (preacher/singers), Stream (lower-third for broadcast)
-- Operator window: Library (tabs along the top: Scripture, Songs, Text, Media, Themes) → Preview → Live display, with an output panel and a Schedule for the service order on the right. Sections are resizable (Splitter.svelte). Projector controls: Alert, Logo, Black, Clear, Screens (which monitor each output uses). Not Bible-centred: everything is an Item made of Slides (ui/src/types.ts); the look is a Theme per kind of item, copied when it goes live; the live state is one `Output` (slide, next, black, logo, alert, theme, paused, restarts)
+- Operator window: Library (tabs along the top: Scripture, Songs, Text, Media) → Preview → Live display, with an output panel and a Schedule for the service order on the right. Sections are resizable (Splitter.svelte). Projector controls: Alert, Logo, Black, Clear, Screens (which monitor each output uses), Themes (full-window designer). Not Bible-centred: everything is an Item made of Slides (ui/src/types.ts); the look is a Theme per kind of item, copied when it goes live; the live state is one `Output` (slide, next, black, logo, alert, theme, paused, restarts)
 
 ## Phases
 1. Bible engine + operator UI + Live/Stage outputs  ← current

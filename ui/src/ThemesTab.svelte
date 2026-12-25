@@ -46,6 +46,8 @@
     {/each}
   </ul>
 
+  <div class="easel"><Screen slide={sample} {theme} /></div>
+
   <form class="fields" onsubmit={(e) => e.preventDefault()}>
     <label>Name <input bind:value={theme.name} /></label>
     <fieldset>

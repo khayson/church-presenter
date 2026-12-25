@@ -18,16 +18,20 @@
 The panels follow the flow of Pewbeam's operator screen, which the church asked for: library tabs and projector controls along the top; live display above, library and preview below; output and schedule on the right. The code, colours, icons and names are our own, and stay that way: don't copy their branding, artwork or Bible text.
 When speech detection arrives, the transcript and the verses it heard go to the left of the live display.
 
+Things used every minute (tabs, Black, Clear) are large. Tools used now and then (Logo, Alert, Screens, Themes) are smaller, with the name under the icon.
+Themes open over the whole window, with the slide large in the middle. While they are open, no key reaches the projector.
+Asking for one verse lists its whole chapter with that verse picked, so the next verse the preacher reads is one click away.
+
 ## Our rules
 - **One bold thing:** what is live. It is gold wherever it appears: its row in the live display, its verse in the library, its number in the schedule. Everything else stays quiet.
 - **Two colours, one meaning each:** gold is live, and the button that makes it live (and the open tab). Red is only the lamp in the top bar, on when the congregation can see something. What is picked for Preview has a grey outline. Colour never stands alone: the words "Live" and "On air" are there too.
-- **Slides look like slides:** Preview and Output are true miniatures drawn by the projector's own renderer (Screen.svelte). The live display is a list of the words, so the operator can read ahead and click any row.
+- **Slides look like slides:** Preview and Output are true miniatures drawn by the projector's own renderer (Screen.svelte). The live display is a list of the words, so the operator can read ahead and click any row; a button switches it to miniatures.
 - **Near-black and compact,** so in a dark church the live row and the slides are the brightest things. The values are at the top of ui/src/app.css.
 - **Panels:** rounded regions divided by black seams, and the seams are what you drag to resize. No shadows, gradients or coloured edge stripes.
 - **Type:** Source Sans 3 on the desk, 15 px, semibold for titles. The projector uses the theme's font. Every font must have ɛ ɔ Ɛ Ɔ. Sentence case everywhere: no all-caps labels, no middle-dot strings, no arrows on buttons.
 - **Words:** say what it does ("Show alert", "Projector is off"). An empty area shows something to use where it can (Scripture lists the books of the Bible); otherwise it says what to do next.
 - **Icons:** one outline set (Lucide paths), with a label or an accessible name. No emoji.
-- **Targets:** buttons are 36 px tall (32 px for the schedule file buttons).
+- **Targets:** buttons are 36 px tall, 44 px along the top bar (32 px for the schedule file buttons, 30 px for the list/slides switch).
 - **Motion:** none, except the 120 ms change of the lamp; it is off when the system asks for reduced motion.
 - **Safety:** nothing reaches Live without Go live, a schedule row's play button, a double-click or Ctrl+Enter. Esc clears. Editing a theme never changes what is already live.
 - **Content-agnostic:** every item is a list of slides; the library has one tab per kind of content.

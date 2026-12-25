@@ -1,5 +1,6 @@
 <script lang="ts">
   import { invoke } from '@tauri-apps/api/core'
+  import Icon from './Icon.svelte'
   import { load, save } from './store'
   import { ref, scriptureItem, type Item, type Verse } from './types'
 
@@ -16,6 +17,7 @@
   let query = $state('')
   let result = $state.raw<Result | null>(null) // null = nothing searched, so the tab is the Bible itself: pick a book, then a chapter
   let picked = $state(-1)
+  let sought = $state(-1) // one verse was asked for: the list is its whole chapter, and this is its place in it
   let error = $state('')
   let books: Book[] = $state.raw([])
   let book = $state.raw<Book | null>(null)
@@ -76,11 +78,19 @@
       // "John 3:" and "John 3:16-" are on their way to being references, so look up the part that is ready.
       let r = await ask(typing ? q.replace(/[\s:,-]+$/, '') : q)
       if (typing && !r.verses.length && /\d-[\d:]+$/.test(q)) r = await ask(q.replace(/-[\d:]+$/, ''))
+      let at = -1
+      if (r.passage && r.verses.length === 1) {
+        const v = r.verses[0]
+        const chapter = await ask(`${v.book_name} ${v.chapter}`)
+        at = chapter.verses.findIndex((c) => ref(c) === ref(v))
+        if (at >= 0) r = chapter
+      }
       if (mine !== latest) return
       error = ''
       result = r
+      sought = at
       picked = -1
-      if (!typing && r.verses.length) pick(0)
+      if (!typing && r.verses.length) pick(Math.max(at, 0))
     } catch (e) {
       if (mine === latest) error = String(e)
     }
@@ -113,8 +123,26 @@
   const isLive = (v: Verse) => !!liveVerse && v.bible === liveVerse.bible && ref(v) === ref(liveVerse)
   const oneChapter = $derived(passage && verses.every((v) => v.chapter === verses[0].chapter))
 
-  // A passage keeps all its verses as slides; a word-search hit stands alone.
-  const itemAt = (i: number): [Item, number] => (passage ? [passage, i] : [scriptureItem([verses[i]]), 0])
+  // The chapter before or after the one in the list, on into the neighbouring book. Preview stays as it is.
+  function turn(by: 1 | -1) {
+    let b = passageBook!
+    let chapter = verses[0].chapter + by
+    if (chapter < 1 || chapter > b[2]) {
+      const next = books[books.indexOf(b) + by]
+      if (!next) return // before Genesis or after Revelation
+      b = next
+      chapter = by > 0 ? 1 : b[2]
+    }
+    query = `${nameOf(b)} ${chapter}`
+    search(true)
+  }
+
+  const scrollTo = (wanted: boolean) => (node: HTMLElement) => {
+    if (wanted) node.scrollIntoView({ block: 'center' })
+  }
+
+  // A passage keeps all its verses as slides; a verse asked for by itself, or found by its words, stands alone.
+  const itemAt = (i: number): [Item, number] => (passage && sought < 0 ? [passage, i] : [scriptureItem([verses[i]]), 0])
 
   function pick(i: number) {
     picked = i
@@ -130,11 +158,13 @@
   <select aria-label="Bible" title={current?.credit || current?.title} value={bible} onchange={(e) => chooseBible(e.currentTarget.value)}>
     {#each bibles as b}<option value={b.id}>{b.title}</option>{/each}
   </select>
-  <div class="languages" role="group" aria-label="Language of the book names">
-    {#each languages as [name, i]}
-      <button type="button" aria-pressed={language === i} onclick={() => (language = i)}>{name}</button>
-    {/each}
-  </div>
+  {#if !result}
+    <div class="languages" role="group" aria-label="Language of the book names">
+      {#each languages as [name, i]}
+        <button type="button" aria-pressed={language === i} onclick={() => (language = i)}>{name}</button>
+      {/each}
+    </div>
+  {/if}
 </form>
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 {#if result}
@@ -143,12 +173,22 @@
       {#each found as b}<button onclick={() => openBook(b)}>{nameOf(b)}</button>{/each}
     </div>
   {/if}
-  {#if passage}<h3>{passage.title}</h3>{/if}
+  {#if passage}
+    <div class="row">
+      <h3>{sought < 0 ? passage.title : `${verses[0].book_name} ${verses[0].chapter}`}</h3>
+      {#if oneChapter && passageBook}
+        <div class="buttons">
+          <button onclick={() => turn(-1)} aria-label="Previous chapter" title="Previous chapter"><Icon name="prev" /></button>
+          <button onclick={() => turn(1)} aria-label="Next chapter" title="Next chapter"><Icon name="next" /></button>
+        </div>
+      {/if}
+    </div>
+  {/if}
   <ul class="rows fill" aria-label="Bible results">
     {#each verses as v, i}
       <li>
-        <button class="verse" class:onnow={isLive(v)} class:active={isLive(v)} class:picked={i === picked} aria-label="{ref(v)} {v.text}"
-                onclick={() => pick(i)} ondblclick={() => onlive(...itemAt(i))}>
+        <button class="verse" class:onnow={isLive(v)} class:active={isLive(v)} class:picked={i === (picked < 0 ? sought : picked)} aria-label="{ref(v)} {v.text}"
+                {@attach scrollTo(i === sought)} onclick={() => pick(i)} ondblclick={() => onlive(...itemAt(i))}>
           <strong class="num">{oneChapter ? v.verse : ref(v)}</strong><span>{v.text}</span>{#if isLive(v)}<em>Live</em>{/if}
         </button>
       </li>

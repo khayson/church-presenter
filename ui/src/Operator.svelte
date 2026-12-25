@@ -24,8 +24,7 @@
   let live: Item | null = $state.raw(null)
   let liveAt = $state(0)
   let shown: Item[] = $state.raw([]) // what was live earlier in this service, newest first
-  type Tab = Item['kind'] | 'themes'
-  let tab: Tab = $state('scripture')
+  let tab: Item['kind'] = $state('scripture')
   let dragFrom = -1
 
   // Projector controls, on top of whatever slide is live.
@@ -53,9 +52,12 @@
   // Section sizes in % (see Splitter.svelte); the defaults are also what a double-click resets to.
   const DEFAULT = { main: 77, live: 46, library: 64, output: 52 }
   let layout = $state(load('desk', DEFAULT))
+  let liveView: 'list' | 'slides' = $state(load('liveView', 'list'))
+  let designer: HTMLDialogElement
 
   $effect(() => save('schedule', schedule))
   $effect(() => save('desk', layout))
+  $effect(() => save('liveView', liveView))
   $effect(() => save('logo', logo))
   $effect(() => save('schedulePath', schedulePath))
   $effect(() => save('themes', themes))
@@ -97,7 +99,7 @@
     place(output, to)
   }
 
-  const tabs: [Tab, string][] = [['scripture', 'Scripture'], ['song', 'Songs'], ['text', 'Text'], ['media', 'Media'], ['themes', 'Themes']]
+  const tabs: [Item['kind'], string][] = [['scripture', 'Scripture'], ['song', 'Songs'], ['text', 'Text'], ['media', 'Media']]
 
   function show(item: Item, at: number) {
     preview = item
@@ -230,6 +232,7 @@
   // Ctrl+Enter = Go live, Esc = clear, ↑↓ / Page Up, Page Down = previous/next live slide.
   // Inside a control that uses them itself, arrows and Ctrl+Enter keep their normal job; Esc still clears.
   function onkeydown(e: KeyboardEvent) {
+    if (designer.open) return // Esc closes the theme designer; nothing typed there may reach the projector
     const typing = (e.target as HTMLElement).matches?.('textarea, select, input[type=range], input[type=color]')
     if (e.key === 'Enter' && e.ctrlKey && !typing) goLive()
     else if (e.key === 'Escape' && !(e.target as HTMLElement).closest?.('[popover]')) clear() // Esc in the alert box only closes it
@@ -269,9 +272,12 @@
     <div class="outputs" role="group" aria-label="Projector controls">
       <button onclick={() => (black = !black)} aria-label="Black" aria-pressed={black} title="Turn the projector black without losing your place"><Icon name="black" /><span class="txt">Black</span></button>
       <button disabled={!live && !black && !logoOn} aria-label="Clear" onclick={clear} title="Take everything off the screen (Esc)"><Icon name="clear" /><span class="txt">Clear</span></button>
+    </div>
+    <div class="tools" role="group" aria-label="Tools">
       <button aria-label="Logo" onclick={toggleLogo} aria-pressed={logoOn} title={logo ? 'Show the logo instead of the slide' : 'Choose a logo picture'}><Icon name="logo" /><span class="txt">Logo</span></button>
       <button aria-label="Alert" popovertarget="alert-pop" aria-pressed={!!alert}><Icon name="alert" /><span class="txt">Alert</span></button>
       <button aria-label="Screens" popovertarget="screens-pop" onclick={findScreens}><Icon name="monitor" /><span class="txt">Screens</span></button>
+      <button onclick={() => designer.showModal()}><Icon name="themes" /><span class="txt">Themes</span></button>
     </div>
     <form id="alert-pop" class="popover" popover onsubmit={showAlert}>
       <label>Message along the bottom of the screen
@@ -292,9 +298,23 @@
   <div class="body">
     <div class="main">
       <section class="panel" aria-labelledby="live-h">
-        <header class="head"><h2 id="live-h">Live display</h2><span class="item-title">{live?.title ?? ''}</span></header>
+        <header class="head"><h2 id="live-h">Live display</h2><span class="item-title">{live?.title ?? ''}</span>
+          <div class="views" role="group" aria-label="Show what is live as">
+            <button aria-label="List" title="List" aria-pressed={liveView === 'list'} onclick={() => (liveView = 'list')}><Icon name="list" /></button>
+            <button aria-label="Slides" title="Slides" aria-pressed={liveView === 'slides'} onclick={() => (liveView = 'slides')}><Icon name="grid" /></button>
+          </div>
+        </header>
         <div class="scroll">
-          {#if live}
+          {#if live && liveView === 'slides'}
+            <ol class="tiles" aria-label="Slides of what is live">
+              {#each live.slides as s, i}
+                <li><button class="mini" class:active={i === liveAt} aria-current={i === liveAt} {@attach follow(i === liveAt)} onclick={() => (liveAt = i)}>
+                  <Screen slide={s} theme={liveTheme} />
+                  <span class="strip"><span class="grow">{s.label || s.caption || fileName(s.media ?? '')}</span></span>
+                </button></li>
+              {/each}
+            </ol>
+          {:else if live}
             <ol class="rows" aria-label="Slides of what is live">
               {#each live.slides as s, i}
                 <li><button class="onnow" class:active={i === liveAt} aria-current={i === liveAt} {@attach follow(i === liveAt)} onclick={() => (liveAt = i)}>
@@ -328,7 +348,6 @@
           <div class="pane" hidden={tab !== 'song'}><SongsTab onshow={show} onlive={goLive} /></div>
           <div class="pane" hidden={tab !== 'text'}><TextTab onshow={show} /></div>
           <div class="pane" hidden={tab !== 'media'}><MediaTab onshow={show} onlive={goLive} onlogo={(p) => { logo = p; logoOn = false }} /></div>
-          <div class="pane" hidden={tab !== 'themes'}><ThemesTab bind:themes bind:themeFor /></div>
         </section>
 
         <Splitter bind:value={layout.library} min={35} max={80} reset={DEFAULT.library} label="Resize the library" />
@@ -415,4 +434,11 @@
       </section>
     </div>
   </div>
+
+  <!-- The whole window, so the slide being designed is large. What is live keeps its own copy of its theme. -->
+  <dialog class="designer" bind:this={designer} aria-labelledby="themes-h">
+    <header class="topbar"><h2 id="themes-h">Themes</h2><span class="muted">Changes are kept as you make them. What is live now does not change.</span>
+      <button class="primary" onclick={() => designer.close()}>Done</button></header>
+    <ThemesTab bind:themes bind:themeFor />
+  </dialog>
 </main>
