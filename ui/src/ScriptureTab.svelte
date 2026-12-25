@@ -4,7 +4,10 @@
   import { ref, scriptureItem, type Item, type Verse } from './types'
 
   // onshow: put an item in Preview at a slide; onlive: send it straight to Live.
-  let { onshow, onlive }: { onshow: (item: Item, at: number) => void; onlive: (item: Item, at: number) => void } = $props()
+  // liveVerse: the verse on the projector, so the list can mark it.
+  let { onshow, onlive, liveVerse }: {
+    onshow: (item: Item, at: number) => void; onlive: (item: Item, at: number) => void; liveVerse: Verse | null
+  } = $props()
 
   type Bible = { id: string; title: string; credit: string; language: number }
   type Book = [number: number, names: [english: string, asante: string, fante: string, akuapem: string], chapters: number]
@@ -107,6 +110,9 @@
     search(false)
   }
 
+  const isLive = (v: Verse) => !!liveVerse && v.bible === liveVerse.bible && ref(v) === ref(liveVerse)
+  const oneChapter = $derived(passage && verses.every((v) => v.chapter === verses[0].chapter))
+
   // A passage keeps all its verses as slides; a word-search hit stands alone.
   const itemAt = (i: number): [Item, number] => (passage ? [passage, i] : [scriptureItem([verses[i]]), 0])
 
@@ -137,11 +143,13 @@
       {#each found as b}<button onclick={() => openBook(b)}>{nameOf(b)}</button>{/each}
     </div>
   {/if}
-  <ul class="list" aria-label="Bible results">
+  {#if passage}<h3>{passage.title}</h3>{/if}
+  <ul class="rows fill" aria-label="Bible results">
     {#each verses as v, i}
       <li>
-        <button class:active={i === picked} onclick={() => pick(i)} ondblclick={() => onlive(...itemAt(i))}>
-          <strong>{ref(v)}</strong> {v.text}
+        <button class="verse" class:onnow={isLive(v)} class:active={isLive(v)} class:picked={i === picked} aria-label="{ref(v)} {v.text}"
+                onclick={() => pick(i)} ondblclick={() => onlive(...itemAt(i))}>
+          <strong class="num">{oneChapter ? v.verse : ref(v)}</strong><span>{v.text}</span>{#if isLive(v)}<em>Live</em>{/if}
         </button>
       </li>
     {:else}

@@ -19,15 +19,15 @@ The panels follow the flow of Pewbeam's operator screen, which the church asked 
 When speech detection arrives, the transcript and the verses it heard go to the left of the live display.
 
 ## Our rules
-- **One bold thing:** the output panel is the tally light. It is solid red, and says "On screen", whenever the congregation can see something, and grey when they can't. Everything else stays quiet.
-- **Red and green mean one thing each:** red is Live, green is Preview (the slide, the schedule number, the chosen row). Go live is red because it causes red. No other colours on the desk, and colour never stands alone: the words are always there too.
-- **Slides look like slides:** every slide is a true miniature drawn by the projector's own renderer (Screen.svelte), never a text summary. What the operator sees is what the hall gets.
-- **Greys:** neutral, no blue tint, like a video grading desk, so pictures are judged in their true colours. The values are at the top of ui/src/app.css.
-- **Panels, not cards:** flat regions that meet at dark seams, and the seams are what you drag to resize. No floating rounded boxes, shadows, gradients or coloured edge stripes.
-- **Type:** Source Sans 3 on the desk, 17 px, bold for titles. The projector uses the theme's font. Every font must have ɛ ɔ Ɛ Ɔ. Sentence case everywhere: no all-caps labels, no middle-dot strings, no arrows on buttons.
+- **One bold thing:** what is live. It is gold wherever it appears: its row in the live display, its verse in the library, its number in the schedule. Everything else stays quiet.
+- **Two colours, one meaning each:** gold is live, and the button that makes it live (and the open tab). Red is only the lamp in the top bar, on when the congregation can see something. What is picked for Preview has a grey outline. Colour never stands alone: the words "Live" and "On air" are there too.
+- **Slides look like slides:** Preview and Output are true miniatures drawn by the projector's own renderer (Screen.svelte). The live display is a list of the words, so the operator can read ahead and click any row.
+- **Near-black and compact,** so in a dark church the live row and the slides are the brightest things. The values are at the top of ui/src/app.css.
+- **Panels:** rounded regions divided by black seams, and the seams are what you drag to resize. No shadows, gradients or coloured edge stripes.
+- **Type:** Source Sans 3 on the desk, 15 px, semibold for titles. The projector uses the theme's font. Every font must have ɛ ɔ Ɛ Ɔ. Sentence case everywhere: no all-caps labels, no middle-dot strings, no arrows on buttons.
 - **Words:** say what it does ("Show alert", "Projector is off"). An empty area shows something to use where it can (Scripture lists the books of the Bible); otherwise it says what to do next.
 - **Icons:** one outline set (Lucide paths), with a label or an accessible name. No emoji.
-- **Targets:** buttons are 40 px tall (32 px for the schedule file buttons).
-- **Motion:** none, except the 120 ms change of the output panel; it is off when the system asks for reduced motion.
+- **Targets:** buttons are 36 px tall (32 px for the schedule file buttons).
+- **Motion:** none, except the 120 ms change of the lamp; it is off when the system asks for reduced motion.
 - **Safety:** nothing reaches Live without Go live, a schedule row's play button, a double-click or Ctrl+Enter. Esc clears. Editing a theme never changes what is already live.
 - **Content-agnostic:** every item is a list of slides; the library has one tab per kind of content.

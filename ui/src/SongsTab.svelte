@@ -85,9 +85,9 @@
       <input bind:value={query} oninput={refresh} placeholder="Search titles and lyrics" aria-label="Search songs" />
       <button onclick={newSong}><Icon name="plus" />New song</button>
     </div>
-    <ul class="list" aria-label="Songs">
+    <ul class="rows fill" aria-label="Songs">
       {#each songs as s (s.id)}
-        <li><button class:active={s.id === song.id} onclick={() => open(s)} ondblclick={() => onlive(songItem(s), 0)}>{s.title}</button></li>
+        <li><button class:picked={s.id === song.id} onclick={() => open(s)} ondblclick={() => onlive(songItem(s), 0)}>{s.title}</button></li>
       {:else}
         <li class="empty">{query ? 'No songs match.' : 'The song library is empty. Type a song on the right and save it.'}</li>
       {/each}

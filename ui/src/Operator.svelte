@@ -2,7 +2,7 @@
   import { invoke } from '@tauri-apps/api/core'
   import { listen } from '@tauri-apps/api/event'
   import { ask, message, open, save as chooseSave } from '@tauri-apps/plugin-dialog'
-  import Icon, { type IconName } from './Icon.svelte'
+  import Icon from './Icon.svelte'
   import MediaTab from './MediaTab.svelte'
   import Screen from './Screen.svelte'
   import ScriptureTab from './ScriptureTab.svelte'
@@ -97,7 +97,6 @@
     place(output, to)
   }
 
-  const kindIcon: Record<Item['kind'], IconName> = { scripture: 'scripture', song: 'song', text: 'text', media: 'media' }
   const tabs: [Tab, string][] = [['scripture', 'Scripture'], ['song', 'Songs'], ['text', 'Text'], ['media', 'Media'], ['themes', 'Themes']]
 
   function show(item: Item, at: number) {
@@ -244,19 +243,6 @@
 
 <svelte:window {onkeydown} />
 
-<!-- Every slide of the item exactly as the projector will show it, so the operator can read ahead and spot a bad slide early. -->
-{#snippet slides(item: Item, theme: Theme | null, at: number, pick: (i: number) => void, golive: (i: number) => void)}
-  <ol class="slides">
-    {#each item.slides as s, i}
-      <li><button class="mini" class:active={i === at} aria-current={i === at} {@attach follow(i === at)}
-                  onclick={() => pick(i)} ondblclick={() => golive(i)}>
-        <Screen slide={s} {theme} />
-        <span class="strip"><span class="num">{i + 1}</span><span class="grow">{s.label || s.caption}</span></span>
-      </button></li>
-    {/each}
-  </ol>
-{/snippet}
-
 {#snippet placePicker(output: keyof Placement, name: string)}
   <label>{name}
     <select value={placed[output]} onchange={(e) => choosePlace(output, e.currentTarget.value)}>
@@ -276,6 +262,10 @@
         <button role="tab" aria-selected={tab === kind} onclick={() => (tab = kind)}>{name}</button>
       {/each}
     </div>
+    <!-- The tally light: red whenever the congregation can see something. -->
+    <p class="lamp" class:onair={showing} role="status">
+      {#if placed.live === 'off'}Projector off{:else if black}Black{:else if logoOn}Logo{:else if live}Live{:else}Nothing live{/if}
+    </p>
     <div class="outputs" role="group" aria-label="Projector controls">
       <button onclick={() => (black = !black)} aria-label="Black" aria-pressed={black} title="Turn the projector black without losing your place"><Icon name="black" /><span class="txt">Black</span></button>
       <button disabled={!live && !black && !logoOn} aria-label="Clear" onclick={clear} title="Take everything off the screen (Esc)"><Icon name="clear" /><span class="txt">Clear</span></button>
@@ -301,20 +291,27 @@
 
   <div class="body">
     <div class="main">
-      <section class="panel monitor onair" aria-labelledby="live-h">
+      <section class="panel" aria-labelledby="live-h">
         <header class="head"><h2 id="live-h">Live display</h2><span class="item-title">{live?.title ?? ''}</span></header>
         <div class="scroll">
           {#if live}
-            {@render slides(live, liveTheme, liveAt, (i) => (liveAt = i), (i) => (liveAt = i))}
+            <ol class="rows" aria-label="Slides of what is live">
+              {#each live.slides as s, i}
+                <li><button class="onnow" class:active={i === liveAt} aria-current={i === liveAt} {@attach follow(i === liveAt)} onclick={() => (liveAt = i)}>
+                  {#if s.label || s.caption}<strong>{s.label || s.caption}</strong>{/if}
+                  <span>{s.text || fileName(s.media ?? '')}</span>
+                </button></li>
+              {/each}
+            </ol>
           {:else}
             <p class="empty">Nothing is live. Choose something below, check it in Preview, then press Go live.</p>
           {/if}
           {#if shown.length}
             <h3>Shown earlier</h3>
-            <ul class="list" aria-label="Shown earlier">
+            <ul class="rows earlier" aria-label="Shown earlier">
               {#each shown as item (item)}
                 <li><button onclick={() => show(item, 0)} ondblclick={() => goLive(item, 0)} title="Click to preview, double-click to go live">
-                  <strong>{item.title}</strong> <span class="muted">{item.kind === 'media' ? '' : item.slides[0].text}</span>
+                  <strong>{item.title}</strong><span>{item.slides[0].text}</span>
                 </button></li>
               {/each}
             </ul>
@@ -327,7 +324,7 @@
       <div class="bench">
         <section class="library panel" aria-label="Library">
           <!-- Hidden instead of removed so each tab keeps its search and typed text. -->
-          <div class="pane" hidden={tab !== 'scripture'}><ScriptureTab onshow={show} onlive={goLive} /></div>
+          <div class="pane" hidden={tab !== 'scripture'}><ScriptureTab onshow={show} onlive={goLive} liveVerse={live?.verses?.[liveAt] ?? null} /></div>
           <div class="pane" hidden={tab !== 'song'}><SongsTab onshow={show} onlive={goLive} /></div>
           <div class="pane" hidden={tab !== 'text'}><TextTab onshow={show} /></div>
           <div class="pane" hidden={tab !== 'media'}><MediaTab onshow={show} onlive={goLive} onlogo={(p) => { logo = p; logoOn = false }} /></div>
@@ -336,11 +333,18 @@
 
         <Splitter bind:value={layout.library} min={35} max={80} reset={DEFAULT.library} label="Resize the library" />
 
-        <section class="panel monitor preview" aria-labelledby="prev-h">
+        <section class="panel preview" aria-labelledby="prev-h">
           <header class="head"><h2 id="prev-h">Preview</h2><span class="item-title">{preview?.title ?? ''}</span></header>
           {#if preview}
-            <div class="scroll">
-              {@render slides(preview, themeOf(preview), previewAt, (i) => (previewAt = i), (i) => goLive(preview, i))}
+            <div class="scroll stagebox">
+              <Screen slide={preview.slides[previewAt]} theme={themeOf(preview)} />
+              {#if preview.slides.length > 1}
+                <div class="pager">
+                  <button disabled={previewAt === 0} onclick={() => previewAt--} aria-label="Previous slide in Preview"><Icon name="prev" /></button>
+                  <span class="num muted">{previewAt + 1} of {preview.slides.length}</span>
+                  <button disabled={previewAt === preview.slides.length - 1} onclick={() => previewAt++} aria-label="Next slide in Preview"><Icon name="next" /></button>
+                </div>
+              {/if}
             </div>
           {:else}
             <p class="empty">What you choose appears here first. The congregation can't see it.</p>
@@ -356,17 +360,8 @@
     <Splitter bind:value={layout.main} min={60} max={86} reset={DEFAULT.main} label="Resize the right side" />
 
     <div class="side">
-      <!-- The tally light: this whole panel is red whenever the congregation can see something. -->
-      <section class="panel tally" class:onair={showing} aria-labelledby="out-h">
-        <header class="head">
-          <h2 id="out-h" role="status">
-            {#if placed.live === 'off'}Projector is off
-            {:else if black}Projector is black
-            {:else if logoOn}Logo on screen
-            {:else if live}On screen
-            {:else}Nothing on screen{/if}
-          </h2>
-        </header>
+      <section class="panel output" aria-labelledby="out-h">
+        <header class="head"><h2 id="out-h">Output</h2><span class="muted">{showing ? 'On air' : 'Off air'}</span></header>
         <div class="scroll">
           <!-- What the congregation really sees, with black, logo and alert. -->
           <Screen slide={live?.slides[liveAt] ?? null} theme={liveTheme} {black} logo={logoOn ? logo : null} {alert} {paused} {restarts} video="muted" />
@@ -404,8 +399,7 @@
               <button class="pick" onclick={() => show(item, 0)} ondblclick={() => goLive(item, 0)} onkeydown={(e) => rowKey(e, i)}
                       title="Click to preview, double-click to go live, Alt+↑/↓ to move">
                 <span class="num n">{i + 1}</span>
-                <span class="title">{item.title}</span>
-                <Icon name={kindIcon[item.kind]} size={16} />
+                <span class="title"><strong>{item.title}</strong><span class="muted">{item.slides[0].text}</span></span>
               </button>
               <button class="remove" onclick={() => goLive(item, 0)} aria-label="Go live with {item.title}" title="Go live">
                 <Icon name="play" size={16} />
