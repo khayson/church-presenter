@@ -22,9 +22,10 @@ pub const BOOKS: [&str; 66] = [
 const ABBREVIATIONS: [(&str, u8); 5] = [("Jn", 43), ("Jhn", 43), ("Mt", 40), ("Mk", 41), ("Lk", 42)];
 
 /// Local-language names, one row per book in Bible order: english,name,alt (alt may be empty).
-const NAME_FILES: [&str; 2] = [
-    include_str!("../../scripts/twi_books.csv"),   // Asante Twi
-    include_str!("../../scripts/fante_books.csv"), // Fante (Mfantse)
+const NAME_FILES: [&str; 3] = [
+    include_str!("../../scripts/twi_books.csv"),     // Asante Twi
+    include_str!("../../scripts/fante_books.csv"),   // Fante (Mfantse)
+    include_str!("../../scripts/akuapem_books.csv"), // Akuapem Twi
 ];
 
 /// Every (normalized name, book number): English names first, so English wins prefix ties.
@@ -52,12 +53,18 @@ pub struct Reference {
     pub end: Option<(u32, u32)>, // last (chapter, verse) of a range; None = single verse or chapter
 }
 
+/// Swaps ɛ, ɔ and curly apostrophes for the letters on an ordinary keyboard. The Bible index is written the same way.
+pub fn plain_letters(text: &str) -> String {
+    text.chars()
+        .map(|c| match c { 'ɛ' | 'Ɛ' => 'e', 'ɔ' | 'Ɔ' => 'o', 'ʼ' | '’' => '\'', _ => c })
+        .collect()
+}
+
 /// "1 Cor." -> "1cor", "Asomafoɔ" -> "asomafoo": spacing, dots, case, ɛ and ɔ don't matter.
 fn normalize(name: &str) -> String {
-    name.chars()
+    plain_letters(name).chars()
         .filter(|c| !c.is_whitespace() && *c != '.')
         .flat_map(char::to_lowercase)
-        .map(|c| match c { 'ɛ' => 'e', 'ɔ' => 'o', _ => c })
         .collect()
 }
 
@@ -85,11 +92,14 @@ pub fn matching_books(name: &str) -> Vec<u8> {
     books.into_iter().collect()
 }
 
-/// The book's name in English, Asante Twi and Fante.
-pub fn names(book: u8) -> [&'static str; 3] {
+/// Language codes of a Bible file, in the order names() returns the languages.
+pub const LANGUAGES: [&str; 4] = ["en", "tw-asante", "fat", "tw-akuapem"];
+
+/// The book's name in English, Asante Twi, Fante and Akuapem Twi.
+pub fn names(book: u8) -> [&'static str; 4] {
     let row = book as usize; // row 0 of each file is the heading
     let local = |file: &'static str| file.lines().nth(row).and_then(|line| line.split(',').nth(1)).unwrap_or(BOOKS[row - 1]);
-    [BOOKS[row - 1], local(NAME_FILES[0]), local(NAME_FILES[1])]
+    [BOOKS[row - 1], local(NAME_FILES[0]), local(NAME_FILES[1]), local(NAME_FILES[2])]
 }
 
 /// One reference per comma-separated part: "John 3:16,18" -> [John 3:16, John 3:18].
@@ -230,7 +240,7 @@ mod tests {
                 assert_eq!(row.split(',').next(), Some(BOOKS[i]), "row {}", i + 2);
             }
         }
-        // Across English, Twi and Fante, no name may point to two books, or exact matching would be wrong.
+        // Across all the languages, no name may point to two books, or exact matching would be wrong.
         for (name, book) in NAMES.iter() {
             assert!(NAMES.iter().all(|(n, b)| n != name || b == book), "{name} names two books");
         }
@@ -247,10 +257,10 @@ mod tests {
     }
 
     #[test]
-    fn names_in_three_languages() {
-        assert_eq!(names(1), ["Genesis", "1 Mose", "Gyenesis"]);
-        assert_eq!(names(44), ["Acts", "Asomafoɔ", "Ndwuma"]);
-        assert_eq!(names(66), ["Revelation", "Adiyisɛm", "Nyikyerɛ"]);
+    fn names_in_every_language() {
+        assert_eq!(names(1), ["Genesis", "1 Mose", "Gyenesis", "1 Mose"]);
+        assert_eq!(names(44), ["Acts", "Asomafoɔ", "Ndwuma", "Asomafo"]);
+        assert_eq!(names(66), ["Revelation", "Adiyisɛm", "Nyikyerɛ", "Adiyisɛm"]);
     }
 
     #[test]

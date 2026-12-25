@@ -1,5 +1,5 @@
 // Verse mirrors the Rust `Verse` in src-tauri/src/bible.rs, Song mirrors songs.rs; Slide and Output mirror src-tauri/src/lib.rs.
-export type Verse = { book: number; book_name: string; chapter: number; verse: number; text: string }
+export type Verse = { bible?: string; book: number; book_name: string; chapter: number; verse: number; text: string }
 export type Song = { id: number; title: string; lyrics: string }
 // caption is shown on the screen under the text; label is for the operator and stage only ("Chorus"); media is a file path.
 export type Slide = { text: string; caption: string; label?: string; media?: string }

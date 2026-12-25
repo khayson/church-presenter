@@ -6,7 +6,8 @@
   // onshow: put an item in Preview at a slide; onlive: send it straight to Live.
   let { onshow, onlive }: { onshow: (item: Item, at: number) => void; onlive: (item: Item, at: number) => void } = $props()
 
-  type Book = [number: number, names: [english: string, twi: string, fante: string], chapters: number]
+  type Bible = { id: string; title: string; credit: string; language: number }
+  type Book = [number: number, names: [english: string, asante: string, fante: string, akuapem: string], chapters: number]
   type Result = { passage: boolean; verses: Verse[]; books: number[] }
 
   let query = $state('')
@@ -15,10 +16,37 @@
   let error = $state('')
   let books: Book[] = $state.raw([])
   let book = $state.raw<Book | null>(null)
+  let bibles: Bible[] = $state.raw([])
+  let bible: string = $state(load('bible', 'kjv')) // id of the one verses come from
   let language: number = $state(load('bookLanguage', 0)) // index into a book's names
+  $effect(() => save('bible', bible))
   $effect(() => save('bookLanguage', language))
+  const current = $derived(bibles.find((b) => b.id === bible))
+  // "Twi" means the spelling of the Bible in use, Asante unless it is the Akuapem one.
+  const languages = $derived<[string, number][]>([['English', 0], ['Twi', current?.language === 3 ? 3 : 1], ['Fante', 2]])
 
-  invoke<Book[]>('books').then((b) => (books = b), (e) => (error = String(e)))
+  async function start() {
+    try {
+      bibles = await invoke<Bible[]>('bibles')
+      if (!current) bible = bibles[0].id // the one used last time is no longer installed
+      books = await invoke<Book[]>('books', { bible })
+    } catch (e) {
+      error = String(e)
+    }
+  }
+  start()
+
+  // The names and the list follow the Bible; Preview and Live keep the verses they have until the operator changes them.
+  async function chooseBible(id: string) {
+    bible = id
+    language = current!.language
+    try {
+      books = await invoke<Book[]>('books', { bible })
+      if (query.trim()) search(true)
+    } catch (e) {
+      error = String(e)
+    }
+  }
 
   const testaments = $derived([
     { name: 'Old Testament', books: books.filter(([n]) => n <= 39) },
@@ -33,7 +61,7 @@
   let latest = 0 // the newest search; answers to older ones are thrown away
   let timer: ReturnType<typeof setTimeout>
 
-  const ask = (q: string) => invoke<Result>('search', { query: q })
+  const ask = (q: string) => invoke<Result>('search', { bible, query: q })
 
   // While typing, only the list changes. Enter also puts the first verse in Preview.
   async function search(typing: boolean) {
@@ -93,8 +121,11 @@
   <input bind:value={query} oninput={typed} placeholder="Type a reference like John 3:16 or Yohane 3:16, or any words" aria-label="Search the Bible" autofocus />
   {#if passageBook && passageBook[2] > 1}<button type="button" onclick={() => browse(passageBook)}>{nameOf(passageBook)} chapters</button>{/if}
   {#if result || book}<button type="button" onclick={() => browse(null)}>All books</button>{/if}
+  <select aria-label="Bible" title={current?.credit || current?.title} value={bible} onchange={(e) => chooseBible(e.currentTarget.value)}>
+    {#each bibles as b}<option value={b.id}>{b.title}</option>{/each}
+  </select>
   <div class="languages" role="group" aria-label="Language of the book names">
-    {#each ['English', 'Twi', 'Fante'] as name, i}
+    {#each languages as [name, i]}
       <button type="button" aria-pressed={language === i} onclick={() => (language = i)}>{name}</button>
     {/each}
   </div>
@@ -136,5 +167,6 @@
         </ol>
       </section>
     {/each}
+    {#if current?.credit}<p class="credit muted">{current.credit}</p>{/if}
   </div>
 {/if}

@@ -51,7 +51,7 @@ struct Output {
 
 /// Shared state. Mutex because Tauri commands may run on several threads at once.
 struct AppState {
-    bible: Mutex<Bible>,
+    bibles: Mutex<Vec<Bible>>, // never empty; English first
     songs: Mutex<Songs>,
     output: Mutex<Output>,
 }
@@ -63,11 +63,33 @@ struct SearchResult {
     books: Vec<u8>, // books whose name starts with the query, for a reference that is still being typed
 }
 
+/// The Bible with this id, or the first one if it is no longer installed.
+fn find<'a>(bibles: &'a [Bible], id: &str) -> &'a Bible {
+    bibles.iter().find(|b| b.id == id).unwrap_or(&bibles[0])
+}
+
+#[derive(Serialize)]
+struct BibleInfo {
+    id: String,
+    title: String,
+    credit: String,
+    language: usize, // which of a book's names (see books) is in this Bible's language
+}
+
+/// The Bibles installed with the app.
+#[tauri::command]
+fn bibles(state: State<AppState>) -> Vec<BibleInfo> {
+    state.bibles.lock().unwrap().iter()
+        .map(|b| BibleInfo { id: b.id.clone(), title: b.title.clone(), credit: b.credit.clone(), language: b.language })
+        .collect()
+}
+
 /// A reference ("John 3:16", "John 3:16,18") is looked up directly; anything else is a full-text search.
 /// (async) runs it off the main thread, so searching on every key press never freezes the windows.
 #[tauri::command(async)]
-fn search(query: String, state: State<AppState>) -> Result<SearchResult, String> {
-    let bible = state.bible.lock().unwrap();
+fn search(bible: String, query: String, state: State<AppState>) -> Result<SearchResult, String> {
+    let bibles = state.bibles.lock().unwrap();
+    let bible = find(&bibles, &bible);
     let result = match reference::parse(&query) {
         // Look up each part of "John 3:16,18"; collect stops at the first error, concat joins the parts.
         Some(refs) => refs.iter().map(|r| bible.passage(r)).collect::<Result<Vec<_>, _>>()
@@ -82,17 +104,17 @@ fn search(query: String, state: State<AppState>) -> Result<SearchResult, String>
     result.map_err(|e| e.to_string())
 }
 
-/// The books of the open Bible: number, names (English, Twi, Fante) and number of chapters.
+/// The books of a Bible: number, names (English, Asante Twi, Fante, Akuapem Twi) and number of chapters.
 #[tauri::command]
-fn books(state: State<AppState>) -> Result<Vec<(u8, [&'static str; 3], u32)>, String> {
-    let books = state.bible.lock().unwrap().books().map_err(|e| e.to_string())?;
+fn books(bible: String, state: State<AppState>) -> Result<Vec<(u8, [&'static str; 4], u32)>, String> {
+    let books = find(&state.bibles.lock().unwrap(), &bible).books().map_err(|e| e.to_string())?;
     Ok(books.into_iter().map(|(book, chapters)| (book, reference::names(book), chapters)).collect())
 }
 
 /// The next (forward = true) or previous verse in Bible order; lets a live passage run past its last verse.
 #[tauri::command]
 fn adjacent(verse: Verse, forward: bool, state: State<AppState>) -> Result<Option<Verse>, String> {
-    state.bible.lock().unwrap().adjacent(&verse, forward).map_err(|e| e.to_string())
+    find(&state.bibles.lock().unwrap(), &verse.bible).adjacent(&verse, forward).map_err(|e| e.to_string())
 }
 
 /// Sets what the outputs show and tells every window (Live and Stage listen for "output").
@@ -200,6 +222,21 @@ fn delete_song(id: i64, state: State<AppState>) -> Result<(), String> {
     state.songs.lock().unwrap().delete(id).map_err(|e| e.to_string())
 }
 
+/// Opens every Bible file in the folder, English first.
+fn open_bibles(folder: &Path) -> Result<Vec<Bible>, String> {
+    let entries = fs::read_dir(folder).map_err(|e| format!("cannot read {}: {e}", folder.display()))?;
+    let mut bibles = Vec::new();
+    // flatten skips entries that can't be read
+    for path in entries.flatten().map(|entry| entry.path()).filter(|p| p.extension().is_some_and(|e| e == "sqlite")) {
+        bibles.push(Bible::open(&path).map_err(|e| format!("cannot open {}: {e} (run the scripts/build_*.py that makes it)", path.display()))?);
+    }
+    if bibles.is_empty() {
+        return Err(format!("no Bibles in {} (run scripts/build_kjv.py and scripts/build_twi.py)", folder.display()));
+    }
+    bibles.sort_by_key(|b| b.language);
+    Ok(bibles)
+}
+
 // Video on the projector must start with sound without a click in that window. Every window in the app
 // must use the same browser arguments, so tauri.conf.json sets the same string for the operator window.
 const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required";
@@ -209,14 +246,12 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
-            let path = app.path().resolve("bibles/kjv.sqlite", BaseDirectory::Resource)?;
-            let bible = Bible::open(&path)
-                .map_err(|e| format!("cannot open {}: {e} (run scripts/build_kjv.py)", path.display()))?;
+            let bibles = open_bibles(&app.path().resolve("bibles", BaseDirectory::Resource)?)?;
             let data = app.path().app_data_dir()?;
             fs::create_dir_all(&data)?;
             let songs = Songs::open(&data.join("songs.sqlite"))
                 .map_err(|e| format!("cannot open the song library in {}: {e}", data.display()))?;
-            app.manage(AppState { bible: Mutex::new(bible), songs: Mutex::new(songs), output: Mutex::new(Output::default()) });
+            app.manage(AppState { bibles: Mutex::new(bibles), songs: Mutex::new(songs), output: Mutex::new(Output::default()) });
 
             // Both outputs start hidden; the operator window places them (place_output) once it knows the saved choice.
             for (label, title) in OUTPUTS {
@@ -244,7 +279,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            search, books, adjacent, set_output, get_output, screens, place_output, write_schedule, read_schedule,
+            search, bibles, books, adjacent, set_output, get_output, screens, place_output, write_schedule, read_schedule,
             list_songs, save_song, delete_song, import_easyworship
         ])
         .run(tauri::generate_context!())

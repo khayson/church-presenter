@@ -150,6 +150,7 @@ h3 { margin: 0 0 4px; padding-left: 8px; font-size: 17px; font-weight: 600; colo
 .books li { break-inside: avoid; }
 .books button { width: 100%; min-height: 30px; padding: 0 8px; justify-content: flex-start; background: none; }
 .books button:focus-visible { outline-offset: -3px; }
+.credit { flex-basis: 100%; padding: 0 8px; font-size: 15px; }
 .languages { display: flex; gap: 1px; }
 .languages button { border-radius: 0; }
 .languages button:first-child { border-radius: 4px 0 0 4px; }

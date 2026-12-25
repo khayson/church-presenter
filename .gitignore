@@ -1,4 +1,4 @@
 node_modules/
-# Built by scripts/build_kjv.py
+# Built by scripts/build_kjv.py and scripts/build_twi.py
 src-tauri/bibles/*.sqlite
 

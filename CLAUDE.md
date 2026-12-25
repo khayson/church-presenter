@@ -10,9 +10,9 @@ The team is new to Rust: keep Rust simple and readable, no clever generics or ma
 - Target PC: Windows 11, NVIDIA RTX 3050 6 GB
 
 ## Design (learned from studying EasyWorship 7 and OBS)
-- Bibles: one SQLite file per translation: `meta(name, abbrev, lang)` and `verses(book, chapter, verse, text)` + FTS5 full-text search
-- Ship only public-domain Bibles (KJV, ASV, WEB). Others come in through an importer (USFM / OSIS / Zefania XML). Twi/Fante only with Bible Society of Ghana permission.
-- Reference parser handles English and Twi book names ("John 3:16", "Yohane 3:16")
+- Bibles: one SQLite file per translation: `meta(name, abbrev, lang, credit)` and `verses(book, chapter, verse, text)` + FTS5 full-text search. Built by `scripts/build_kjv.py` and `scripts/build_twi.py` (not in git); the app opens every .sqlite in `src-tauri/bibles`
+- Ship only public-domain Bibles (KJV, ASV, WEB). Others come in through an importer (USFM / OSIS / Zefania XML). Asante and Akuapem Twi are Biblica's open texts (CC BY-SA 4.0): keep the credit and don't change the text. Fante still needs Bible Society of Ghana permission.
+- Reference parser handles English, Twi (Asante, Akuapem) and Fante book names ("John 3:16", "Yohane 3:16")
 - Fonts must support ɛ and ɔ (Twi). Only add a font after checking it has ɛ ɔ Ɛ Ɔ; most don't (ui/src/themes.ts)
 - Three output windows driven by one shared "live state": Live (projector), Stage (preacher/singers), Stream (lower-third for broadcast)
 - Operator window: Library (tabs: Scripture, Songs, Text, Media, Themes) → Preview → Live, with a Schedule for the service order. Sections are resizable (Splitter.svelte). Projector controls: Alert, Logo, Black, Clear, Screens (which monitor each output uses). Not Bible-centred: everything is an Item made of Slides (ui/src/types.ts); the look is a Theme per kind of item, copied when it goes live; the live state is one `Output` (slide, next, black, logo, alert, theme, paused, restarts)

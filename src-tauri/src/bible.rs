@@ -1,14 +1,16 @@
 //! One Bible translation stored in its own SQLite file (schema: scripts/schema.sql).
 
-use crate::reference::{Reference, BOOKS};
+use crate::reference::{names, plain_letters, Reference, LANGUAGES};
 use rusqlite::{Connection, OpenFlags, Row};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Verse {
+    #[serde(default)] // schedules saved before there were several Bibles don't have it
+    pub bible: String, // the Bible's id, so a live passage carries on in the same one
     pub book: u8, // 1 = Genesis ... 66 = Revelation
-    pub book_name: String,
+    pub book_name: String, // in the Bible's own language
     pub chapter: u32,
     pub verse: u32,
     pub text: String,
@@ -16,25 +18,38 @@ pub struct Verse {
 
 pub struct Bible {
     conn: Connection,
+    pub id: String,      // the file name without its ending, e.g. "kjv"
+    pub title: String,   // short name for the chooser
+    pub credit: String,  // what the licence asks us to show; empty for public domain
+    pub language: usize, // which of names() is this Bible's language
 }
 
 const COLUMNS: &str = "v.book, v.chapter, v.verse, v.text";
 
-fn to_verse(row: &Row) -> rusqlite::Result<Verse> {
-    let book: u8 = row.get(0)?;
-    Ok(Verse {
-        book,
-        book_name: BOOKS[book as usize - 1].to_string(),
-        chapter: row.get(1)?,
-        verse: row.get(2)?,
-        text: row.get(3)?,
-    })
-}
-
 impl Bible {
     pub fn open(path: &Path) -> rusqlite::Result<Bible> {
         let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-        Ok(Bible { conn })
+        let id = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+        Bible::new(conn, id)
+    }
+
+    fn new(conn: Connection, id: String) -> rusqlite::Result<Bible> {
+        let (title, lang, credit): (String, String, String) =
+            conn.query_row("SELECT abbrev, lang, credit FROM meta", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        let language = LANGUAGES.iter().position(|l| *l == lang).unwrap_or(0); // unknown language: English names
+        Ok(Bible { conn, id, title, credit, language })
+    }
+
+    fn to_verse(&self, row: &Row) -> rusqlite::Result<Verse> {
+        let book: u8 = row.get(0)?;
+        Ok(Verse {
+            bible: self.id.clone(),
+            book,
+            book_name: names(book)[self.language].to_string(),
+            chapter: row.get(1)?,
+            verse: row.get(2)?,
+            text: row.get(3)?,
+        })
     }
 
     /// The books this translation has, in order: number and number of chapters.
@@ -55,7 +70,7 @@ impl Bible {
              ORDER BY v.chapter, v.verse"
         ))?;
         // query_map runs the query and converts each row; collect stops at the first error.
-        let rows = stmt.query_map((r.book, start.0, start.1, end.0, end.1), to_verse)?;
+        let rows = stmt.query_map((r.book, start.0, start.1, end.0, end.1), |row| self.to_verse(row))?;
         rows.collect()
     }
 
@@ -67,13 +82,14 @@ impl Bible {
              ORDER BY v.book {order}, v.chapter {order}, v.verse {order} LIMIT 1"
         ))?;
         // .next() takes the first row if there is one; transpose turns Option<Result> into Result<Option>.
-        stmt.query_map((v.book, v.chapter, v.verse), to_verse)?.next().transpose()
+        stmt.query_map((v.book, v.chapter, v.verse), |row| self.to_verse(row))?.next().transpose()
     }
 
     /// Full-text search, best matches first. Every word must appear in the verse; the last may be half typed.
+    /// Special letters are optional: "onyankopon" finds "Onyankopɔn".
     pub fn search(&self, query: &str, limit: u32) -> rusqlite::Result<Vec<Verse>> {
         // Quote each word so FTS5 syntax characters typed by the operator can't break the query.
-        let fts_query: Vec<String> = query.split_whitespace()
+        let fts_query: Vec<String> = plain_letters(query).split_whitespace()
             .map(|w| format!("\"{}\"", w.replace('"', "\"\"")))
             .collect();
         if fts_query.is_empty() {
@@ -83,7 +99,7 @@ impl Bible {
             "SELECT {COLUMNS} FROM verses_fts JOIN verses v ON v.rowid = verses_fts.rowid
              WHERE verses_fts MATCH ?1 ORDER BY rank LIMIT ?2"
         ))?;
-        let rows = stmt.query_map((fts_query.join(" ") + "*", limit), to_verse)?;
+        let rows = stmt.query_map((fts_query.join(" ") + "*", limit), |row| self.to_verse(row))?;
         rows.collect()
     }
 }
@@ -97,7 +113,8 @@ mod tests {
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch(include_str!("../../scripts/schema.sql")).unwrap();
         conn.execute_batch(
-            "INSERT INTO verses VALUES
+            "INSERT INTO meta VALUES ('King James Version', 'English (KJV)', 'en', '');
+             INSERT INTO verses VALUES
                (43, 3, 15, 'That whosoever believeth in him should not perish.'),
                (43, 3, 16, 'For God so loved the world, that he gave his only begotten Son.'),
                (43, 3, 17, 'For God sent not his Son into the world to condemn the world.'),
@@ -107,7 +124,7 @@ mod tests {
                (46, 13, 1, 'Though I speak with the tongues of men and of angels.');
              INSERT INTO verses_fts(verses_fts) VALUES('rebuild');",
         ).unwrap();
-        Bible { conn }
+        Bible::new(conn, "kjv".to_string()).unwrap()
     }
 
     fn refs(verses: &[Verse]) -> Vec<String> {
@@ -128,6 +145,24 @@ mod tests {
     #[test]
     fn lists_only_the_books_it_has() {
         assert_eq!(test_bible().books().unwrap(), [(43, 4), (46, 13)]);
+    }
+
+    #[test]
+    fn a_twi_bible_uses_twi_names_and_plain_letter_search() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(include_str!("../../scripts/schema.sql")).unwrap();
+        // The build script writes the index with plain letters; the verse itself keeps its spelling.
+        conn.execute_batch(
+            "INSERT INTO meta VALUES ('Asante Twi Nkwa Asɛm', 'Asante Twi', 'tw-asante', 'credit');
+             INSERT INTO verses VALUES (19, 23, 1, 'Awurade ne mʼahwɛfoɔ, hwee renhia me.');
+             INSERT INTO verses_fts(rowid, text) SELECT rowid, 'Awurade ne m''ahwefoo, hwee renhia me.' FROM verses;",
+        ).unwrap();
+        let b = Bible::new(conn, "asante_twi".to_string()).unwrap();
+        for query in ["m'ahwefoo", "mʼahwɛfoɔ", "ahwef"] {
+            let found = b.search(query, 10).unwrap();
+            assert_eq!(refs(&found), ["Nnwom 23:1"], "{query}");
+            assert_eq!((found[0].bible.as_str(), found[0].text.as_str()), ("asante_twi", "Awurade ne mʼahwɛfoɔ, hwee renhia me."));
+        }
     }
 
     #[test]

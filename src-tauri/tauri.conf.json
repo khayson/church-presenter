@@ -38,7 +38,7 @@
   "bundle": {
     "active": true,
     "resources": [
-      "bibles/kjv.sqlite"
+      "bibles/*.sqlite"
     ],
     "targets": "all",
     "icon": [
