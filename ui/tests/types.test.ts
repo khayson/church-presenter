@@ -1,7 +1,7 @@
 // Run with `npm test` (Node runs TypeScript directly).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { blocks, nameSlide, setLook, themeFor, splitSlides, songItem, textItem, mediaItem, isVideo, scriptureItem, fit, parseSchedule, scheduleText, placement } from '../src/types.ts'
+import { blocks, nameSlide, setLook, themeFor, splitSlides, songItem, textItem, mediaItem, isVideo, scriptureItem, fit, placement } from '../src/types.ts'
 
 const words = (title: string, lyrics: string, id = 0) => ({ id, title, lyrics, theme: null })
 
@@ -108,13 +108,6 @@ test('text size: short text gets the maximum, more lines or letters get less', (
   const eightLines = Array(8).fill('Yɛda wo ase').join('\n')
   assert.ok(fit(eightLines) * 1.3 * 8 <= 42)
   assert.ok(fit('word '.repeat(110)) < fit('word '.repeat(40)))
-})
-
-test('a schedule file reads back what was saved, and other files are refused', () => {
-  const items = [textItem(words('Notices', 'Harvest')), mediaItem('C:/a.png')]
-  assert.deepEqual(parseSchedule(scheduleText(items)), items)
-  for (const bad of ['', 'hello', 'null', '[]', '{"items":[]}', '{"churchPresenterSchedule":1,"items":[{"kind":"song","title":"x","slides":[]}]}'])
-    assert.throws(() => parseSchedule(bad), /not a Celer schedule/)
 })
 
 test('outputs go to spare screens and never cover the operator', () => {

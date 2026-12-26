@@ -2,6 +2,7 @@ mod bible;
 mod easyworship;
 mod reference;
 mod sermons;
+mod topics;
 mod songs;
 mod speech;
 mod spoken;
@@ -78,6 +79,8 @@ struct SearchResult {
     passage: bool, // true when the query was a reference: the verses read in order as one passage
     verses: Vec<Verse>,
     books: Vec<u8>, // books whose name starts with the query, for a reference that is still being typed
+    guessed: bool,  // not what was typed, but what was probably meant
+    topics: Vec<topics::Topic>, // passages known by this name
 }
 
 /// The Bible with this id, or the first one if it is no longer installed.
@@ -109,24 +112,43 @@ fn bibles(state: State<AppState>) -> Vec<BibleInfo> {
         .collect()
 }
 
+/// What the operator probably means, from the most certain to the least.
+fn look_up(bible: &Bible, query: &str) -> rusqlite::Result<SearchResult> {
+    let passage = |refs: &[reference::Reference]| -> rusqlite::Result<Vec<Verse>> {
+        // Look up each part of "John 3:16,18"; collect stops at the first error, concat joins the parts.
+        Ok(refs.iter().map(|r| bible.passage(r)).collect::<Result<Vec<_>, _>>()?.concat())
+    };
+    let is = |verses, guessed| SearchResult { passage: true, verses, books: Vec::new(), guessed, topics: Vec::new() };
+    let strict = reference::parse(query);
+    let guessed = strict.is_none();
+    if let Some(refs) = strict.or_else(|| reference::parse_loosely(query)) {
+        let verses = passage(&refs)?;
+        if !verses.is_empty() {
+            return Ok(is(verses, guessed));
+        }
+        // John 3:99: the chapter is there, the verse is not.
+        let chapter = reference::Reference { book: refs[0].book, chapter: refs[0].chapter, verse: None, end: None };
+        return Ok(is(passage(&[chapter])?, true));
+    }
+    let (books, topics) = (reference::matching_books(query), topics::find(query));
+    // One letter matches almost every verse, so it only looks for books.
+    if query.trim().chars().count() < 2 {
+        return Ok(SearchResult { passage: false, verses: Vec::new(), books, guessed: false, topics });
+    }
+    let verses = bible.search(query, 100)?;
+    if !verses.is_empty() {
+        return Ok(SearchResult { passage: false, verses, books, guessed: false, topics });
+    }
+    Ok(SearchResult { passage: false, verses: bible.search_closest(query, 30)?, books, guessed: true, topics })
+}
+
 /// A reference ("John 3:16", "John 3:16,18") is looked up directly; anything else is a full-text search.
 /// (async) runs it off the main thread, so searching on every key press never freezes the windows.
 #[tauri::command(async)]
 fn search(bible: String, second: Option<String>, query: String, state: State<AppState>) -> Result<SearchResult, String> {
     let bibles = state.bibles.lock().unwrap();
     let bible = find(&bibles, &bible);
-    let result = match reference::parse(&query) {
-        // Look up each part of "John 3:16,18"; collect stops at the first error, concat joins the parts.
-        Some(refs) => refs.iter().map(|r| bible.passage(r)).collect::<Result<Vec<_>, _>>()
-            .map(|v| SearchResult { passage: true, verses: v.concat(), books: Vec::new() }),
-        None => {
-            let books = reference::matching_books(&query);
-            // One letter matches almost every verse, so it only looks for books.
-            let verses = if query.trim().chars().count() < 2 { Ok(Vec::new()) } else { bible.search(&query, 100) };
-            verses.map(|verses| SearchResult { passage: false, verses, books })
-        }
-    };
-    let mut result = result.map_err(|e| e.to_string())?;
+    let mut result = look_up(bible, &query).map_err(|e| e.to_string())?;
     result.verses = with_second(&bibles, result.verses, second.as_deref())?;
     Ok(result)
 }

@@ -7,9 +7,10 @@
   import { TEMPLATES } from './templates'
   import { fileName, mediaItem, scriptureItem, writtenItem, type Item, type Slide, type Song, type Theme, type Verse } from './types'
 
-  // One search for everything the church has. lately: what was shown before, for when nothing is searched.
-  let { lately, saved, look, onshow, onlive, onadd }: {
-    lately: Item[]; saved: number; look: (item: Item, slide: Slide) => Theme | null
+  // One search for everything the church has. lately: what was shown before, and ready: ready-made slides for the part of the
+  // service that is open, for when nothing is searched. addTo: the name of that part.
+  let { lately, ready: forPart, addTo, saved, look, onshow, onlive, onadd }: {
+    ready: Item[]; addTo: string; lately: Item[]; saved: number; look: (item: Item, slide: Slide) => Theme | null
     onshow: (item: Item, at: number) => void; onlive: (item: Item, at: number) => void; onadd: (item: Item) => void
   } = $props()
 
@@ -50,7 +51,7 @@
     return () => clearTimeout(timer)
   })
 
-  const names: Record<Item['kind'], string> = { scripture: 'Bible', song: 'Song', text: 'Text', design: 'Slides', media: 'Media' }
+  const names: Record<Item['kind'], string> = { scripture: 'Bible', song: 'Song', text: 'Text', design: 'Slides', media: 'Media', part: '' }
 </script>
 
 <form class="searchbar" onsubmit={(e) => { e.preventDefault(); if (found[0]) onshow(found[0], 0) }}>
@@ -60,17 +61,22 @@
   {#each KINDS as [k, name]}<button aria-pressed={kind === k} onclick={() => (kind = k)}>{name}</button>{/each}
 </div>
 {#if error}<p class="error" role="alert">{error}</p>{/if}
-{#if !asked && lately.length}<h3>Used lately</h3>{/if}
-<ul class="found-list" aria-label={asked ? 'Found' : 'Used lately'}>
-  {#each asked ? found : lately as item, i (i + item.kind + item.title)}
-    <li>
-      <button class="hit" title="Click: it waits in Next. Double-click: the church sees it at once" onclick={() => onshow(item, 0)} ondblclick={() => onlive(item, 0)}>
-        <span class="thumb"><Screen small slide={item.slides[0]} theme={look(item, item.slides[0])} /></span>
-        <span class="about"><strong>{item.title}</strong><span>{names[item.kind]}{item.slides[0].text ? `: ${item.slides[0].text}` : ''}</span></span>
-      </button>
-      <button class="add" onclick={() => onadd(item)} aria-label="Add {item.title} to the service" title="Add to the service"><Icon name="plus" size={16} /></button>
-    </li>
+{#snippet hit(item: Item)}
+  <li>
+    <button class="hit" title="Click: it waits in Next. Double-click: the church sees it at once" onclick={() => onshow(item, 0)} ondblclick={() => onlive(item, 0)}>
+      <span class="thumb"><Screen small slide={item.slides[0]} theme={look(item, item.slides[0])} /></span>
+      <span class="about"><strong>{item.title}</strong><span>{names[item.kind]}{item.slides[0].text ? `: ${item.slides[0].text}` : ''}</span></span>
+    </button>
+    <button class="add" onclick={() => onadd(item)} aria-label="Add {item.title} to {addTo}" title="Add to {addTo}"><Icon name="plus" size={18} /></button>
+  </li>
+{/snippet}
+
+<div class="found-list">
+  {#if asked}
+    <ul aria-label="Found">{#each found as item, i (i + item.kind + item.title)}{@render hit(item)}{:else}<li class="empty">Nothing found.</li>{/each}</ul>
   {:else}
-    <li class="empty">{asked ? 'Nothing found.' : 'Type a verse like John 3:16, a song title, or any words. Songs, texts, slides, pictures and the Bible are searched together.'}</li>
-  {/each}
-</ul>
+    {#if forPart.length}<h3>Ready for {addTo}</h3><ul>{#each forPart as item (item.title)}{@render hit(item)}{/each}</ul>{/if}
+    {#if lately.length}<h3>Used lately</h3><ul>{#each lately as item, i (i + item.kind + item.title)}{@render hit(item)}{/each}</ul>{/if}
+    {#if !forPart.length && !lately.length}<p class="empty">Type a verse like John 3:16, a song title, or any words. Songs, texts, slides, pictures and the Bible are searched together.</p>{/if}
+  {/if}
+</div>

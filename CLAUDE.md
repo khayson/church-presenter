@@ -17,13 +17,13 @@ The team is new to Rust: keep Rust simple and readable, no clever generics or ma
 ## Design (learned from studying EasyWorship 7 and OBS)
 - Bibles: one SQLite file per translation: `meta(name, abbrev, lang, credit)` and `verses(book, chapter, verse, text)` + FTS5 full-text search. Built by `scripts/build_kjv.py` and `scripts/build_twi.py` (not in git); the app opens every .sqlite in `src-tauri/bibles`
 - Ship only public-domain Bibles (KJV, ASV, WEB). Others come in through an importer (USFM / OSIS / Zefania XML). Asante and Akuapem Twi are Biblica's open texts (CC BY-SA 4.0): keep the credit and don't change the text. Fante still needs Bible Society of Ghana permission.
-- Reference parser handles English, Twi (Asante, Akuapem) and Fante book names ("John 3:16", "Yohane 3:16")
+- Bible search (look_up in lib.rs) forgives spelling and loose references, and knows passages by name (topics.csv); notes and listening stay strict. Reference parser handles English, Twi (Asante, Akuapem) and Fante book names ("John 3:16", "Yohane 3:16")
 - Fonts must support ɛ and ɔ (Twi). Only add a font after checking it has ɛ ɔ Ɛ Ɔ; most don't (ui/src/themes.ts). Archivo gets them from scripts/build_twi_letters.py
 - Three output windows driven by one shared "live state": Live (projector), Stage (preacher/singers), Stream (lower-third for broadcast)
 - Songs and texts (announcements, sermon points) are the same shape, title + words with a blank line between slides: one `Songs` struct in songs.rs over two files (songs.sqlite, texts.sqlite), one list (WordsTab.svelte), one editor (Editor.svelte) that saves as you type beside the running service. notes.ts turns pasted messages, .docx and .pptx into slides and puts in the verses they mention (no zip or Office library: the webview unpacks them)
 - Slides laid out by hand: design.ts (parts, measured in % of the slide's width; graphics by name), graphics.ts (drawings that come with the app, as SVG without ids), photos.ts (CC0 photos in ui/public/photos, named "photo:candles" in a slide or theme; add the credit to CREDITS.txt and a copy to small/), templates.ts (ready-made slides; any design can be the theme of verses, songs and texts: `lookOf`, `Theme.parts` and `room`), Drawing.svelte draws them everywhere, Designer.svelte edits them. Kept as JSON in the lyrics of a third `Songs` file, designs.sqlite; Rust only passes them on. keeper.svelte.ts does the saving for Editor and Designer
 - Two languages: a verse carries the same verse from a second Bible in `also` (add_second in bible.rs)
-- Operator window (Operator.svelte): three screens. Prepare: the order of service beside one thing at a time (`work`: what to add, a library, an item, or an editor over everything). Service: the order of service on the brush stroke (ServiceLine), Listening, On the screen and Next, Bible or Find anything. Bible: the same page arranged for typing verses quickly. What is clicked becomes Next (`waiting`), Space shows it (service.ts says what is next). Not Bible-centred: everything is an Item made of Slides (ui/src/types.ts); the look is a Theme per kind of item, copied when it goes live; the live state is one `Output` (slide, next, black, logo, alert, theme, paused, restarts)
+- Operator window (Operator.svelte): three screens. Prepare: the service as parts, each with things to show or none (`Part` in service.ts), beside one thing at a time (`work`: the open part, a library, an item, or an editor over everything). Service: the order of service on the brush stroke (ServiceLine), Listening, On the screen and Next, Bible or Find anything. Bible: the same page arranged for typing verses quickly. What is clicked becomes Next (`waiting`), Space shows it (service.ts says what is next). Not Bible-centred: everything is an Item made of Slides (ui/src/types.ts); the look is a Theme per kind of item, copied when it goes live; the live state is one `Output` (slide, next, black, logo, alert, theme, paused, restarts)
 
 ## Phases
 1. Bible engine + operator UI + Live/Stage outputs  ← current
@@ -32,6 +32,7 @@ The team is new to Rust: keep Rust simple and readable, no clever generics or ma
 4. Phone remote, Twi speech recognition (songs and media libraries are already in, built early on request)
 
 ## Rules
+- Icons come only from Hugeicons (https://hugeicons.com/icons, free set, MIT): ui/src/icons.ts
 - The words of a Bible verse are never editable in the app; only their look is (Theme.layout, the text style editor)
 - Every feature must be usable in a real service before the next phase starts
 - Add a test for every parser and any database code

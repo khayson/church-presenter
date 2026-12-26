@@ -7,14 +7,16 @@
   // onshow: put an item in Preview at a slide; onlive: send it straight to Live.
   // onsend: Enter was pressed a second time, or Space, after a verse was typed. wide: the Bible screen, with the books always beside the text.
   // liveVerse and nextVerse: the one on the projector and the one that comes next, so the list can mark them. used: passages shown before.
-  let { onshow, onlive, onsend, liveVerse, nextVerse = null, used = [], wide = false }: {
+  let { onshow, onlive, onsend, onadd, addTo = '', liveVerse, nextVerse = null, used = [], wide = false }: {
     onshow: (item: Item, at: number) => void; onlive: (item: Item, at: number) => void; liveVerse: Verse | null; nextVerse?: Verse | null; used?: Item[]
-    onsend?: () => void; wide?: boolean
+    onsend?: () => void; wide?: boolean; onadd?: (item: Item) => void; addTo?: string // the part of the service it would be added to
   } = $props()
 
   type Bible = { id: string; title: string; credit: string; language: number }
   type Book = [number: number, names: [english: string, asante: string, fante: string, akuapem: string], chapters: number]
-  type Result = { passage: boolean; verses: Verse[]; books: number[] }
+  type Topic = { name: string; reference: string }
+  // guessed: not what was typed but what was probably meant; topics: passages known by that name
+  type Result = { passage: boolean; verses: Verse[]; books: number[]; guessed: boolean; topics: Topic[] }
 
   let query = $state('')
   let result = $state.raw<Result | null>(null) // null = nothing searched, so the tab is the Bible itself: pick a book, then a chapter
@@ -92,12 +94,13 @@
       // "John 3:" and "John 3:16-" are on their way to being references, so look up the part that is ready.
       let r = await ask(typing ? q.replace(/[\s:,-]+$/, '') : q)
       if (typing && !r.verses.length && /\d-[\d:]+$/.test(q)) r = await ask(q.replace(/-[\d:]+$/, ''))
+      const guessed = r.guessed
       let at = -1
       if (r.passage && r.verses.length === 1) {
         const v = r.verses[0]
         const chapter = await ask(`${v.book_name} ${v.chapter}`)
         at = chapter.verses.findIndex((c) => ref(c) === ref(v))
-        if (at >= 0) r = chapter
+        if (at >= 0) r = { ...chapter, guessed }
       }
       if (mine !== latest) return
       error = ''
@@ -114,11 +117,34 @@
   let ready = $state(false)
   async function enter() {
     if (ready && onsend) return onsend()
-    await search(false)
+    await search(true)
+    // "love is patient" is no verse of this Bible, but everybody knows which one is meant.
+    if (result && !passage && result.topics.length && (result.guessed || !verses.length)) return openTopic(result.topics[0])
     if (!verses.length) return
+    pick(Math.max(sought, 0))
     ready = true
     field.select()
   }
+  async function openTopic(t: Topic) {
+    query = t.reference
+    await search(true)
+    pick(0)
+    ready = !!onsend
+    field.select()
+  }
+  // The verse in its chapter, to read on from there.
+  function openChapterOf(v: Verse) {
+    query = ref(v)
+    search(true)
+  }
+  // The words that were searched for, to see at once why a verse was found.
+  const asked = $derived(passage ? [] : query.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [])
+  function marked(text: string): { text: string; hit: boolean }[] {
+    if (!asked.length) return [{ text, hit: false }]
+    const plain = (s: string) => s.toLowerCase().replaceAll('ɛ', 'e').replaceAll('ɔ', 'o')
+    return text.split(/([\p{L}\p{N}]+)/u).filter(Boolean).map((t) => ({ text: t, hit: asked.some((a) => plain(t).startsWith(plain(a))) }))
+  }
+
   function fieldKey(e: KeyboardEvent) {
     if (e.key !== ' ' || !ready || !onsend) return
     e.preventDefault()
@@ -183,6 +209,13 @@
   let shelf = $state.raw<Book | null>(null)
   $effect(() => { if (passageBook) shelf = passageBook })
 
+  // Enter on a verse that is next shows it, like the button under it.
+  const verseKey = (e: KeyboardEvent, v: Verse) => {
+    if (e.key !== 'Enter' || !onsend || !isNext(v)) return
+    e.preventDefault()
+    onsend()
+  }
+
   const scrollTo = (wanted: boolean) => (node: HTMLElement) => {
     if (wanted) node.scrollIntoView({ block: 'center' })
   }
@@ -238,12 +271,17 @@
     </div>
   {/if}
 </form>
-{#if onsend}<p class="muted tip" role="status">{ready && nextVerse ? 'It is next. Press Enter again and the church sees it.' : 'Type a verse and press Enter. Or click one below.'}</p>{/if}
+{#if onsend}<p class="muted tip" role="status">{ready && nextVerse ? 'Press Enter again and the church sees it.' : result?.guessed && passage ? `Did you mean ${sought >= 0 ? ref(verses[sought]) : passage.title}?` : result?.guessed && verses.length ? 'No verse has exactly these words. These are the nearest.' : passage ? 'Click a verse, then Show it now.' : result ? `${verses.length} verse${verses.length === 1 ? '' : 's'} found` : 'Type a verse or any words you remember, and press Enter.'}</p>{/if}
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 {#if result}
   {#if found.length}
     <div class="buttons" role="group" aria-label="Matching books">
       {#each found as b}<button onclick={() => openBook(b)}>{nameOf(b)}</button>{/each}
+    </div>
+  {/if}
+  {#if result.topics.length && !passage}
+    <div class="topics" role="group" aria-label="Known passages">
+      {#each result.topics as t}<button onclick={() => openTopic(t)}><Icon name="star" /><span><strong>{t.name}</strong><span class="muted">{t.reference.replace('-', '–')}</span></span></button>{/each}
     </div>
   {/if}
   {#if passage}
@@ -261,16 +299,31 @@
     {#each verses as v, i}
       <li>
         <button class="verse" class:onnow={isLive(v)} class:active={isLive(v)} class:next={isNext(v)} class:picked={i === (picked < 0 ? sought : picked)} aria-label="{ref(v)} {v.text}"
-                {@attach scrollTo(i === sought)} onclick={() => pick(i)} ondblclick={() => onlive(...itemAt(i))}>
-          <strong class="num">{oneChapter ? v.verse : ref(v)}</strong><span>{v.text}</span>{#if isLive(v)}<em>Live</em>{:else if isNext(v)}<em class="soon">Next</em>{/if}
+                {@attach scrollTo(i === sought)} onkeydown={(e) => verseKey(e, v)} onclick={(e) => (onsend && isNext(v) && e.detail < 2 ? onsend() : pick(i))} ondblclick={() => onlive(...itemAt(i))}>
+          <strong class="num">{oneChapter ? v.verse : ref(v)}</strong><span>{#each marked(v.text) as m}{#if m.hit}<mark>{m.text}</mark>{:else}{m.text}{/if}{/each}</span>{#if isLive(v)}<em>Live</em>{:else if isNext(v)}<em class="soon">Next</em>{/if}
         </button>
+        <!-- What can be done with it stands right under it. -->
+        {#if onsend && isNext(v)}
+          <div class="do">
+            <button class="primary" onclick={onsend}><Icon name="monitor" />Show it now<kbd>Enter</kbd></button>
+            {#if !passage}<button onclick={() => openChapterOf(v)}><Icon name="scripture" />Open the chapter</button>{/if}
+            {#if onadd}<button onclick={() => onadd(itemAt(i)[0])}><Icon name="plus" />{addTo ? `Add to ${addTo}` : 'Add to the service'}</button>{/if}
+          </div>
+        {/if}
       </li>
     {:else}
-      {#if !found.length}<li class="empty">No verses found. Try fewer words or check the spelling.</li>{/if}
+      {#if !found.length && !result.topics.length}<li class="empty">No verse found. Try two or three words you are sure of.</li>{/if}
     {/each}
   </ul>
 {:else if wide}
-  <div class="rows fill"><p class="empty">Choose a book on the left, or type a verse above.</p></div>
+  <div class="rows fill start">
+    <h3>You can type</h3>
+    <div class="buttons">
+      {#each ['John 3:16', 'rom 8 28', 'the lord is my shepherd', 'fruit of the spirit', 'Yohane 14:6'] as example}
+        <button onclick={() => { query = example; enter() }}>{example}</button>{/each}
+    </div>
+    <p class="muted">Spelling mistakes are fine. Or choose a book on the left.</p>
+  </div>
 {:else if book}
   <section class="browse">
     <h3>{nameOf(book)}</h3>

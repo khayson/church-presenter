@@ -56,5 +56,5 @@ export function themeWith(themes: Theme[], look: Omit<Theme, 'id'>): number {
 }
 
 // Which theme each kind of item uses. Pictures and videos fill the screen and designed slides have their own look, so they need none.
-export type ThemeFor = Record<Exclude<Item['kind'], 'media' | 'design'>, number>
+export type ThemeFor = Record<Exclude<Item['kind'], 'media' | 'design' | 'part'>, number>
 export const DEFAULT_FOR: ThemeFor = { scripture: 1, song: 1, text: 1 }

@@ -91,8 +91,9 @@
   // The verses of the first spelling that is a real reference, in the Bible chosen under Scripture.
   async function look(tries: string[]): Promise<Found> {
     for (const query of tries) {
-      const found = await invoke<{ passage: boolean; verses: Verse[] }>('search', { bible: load('bible', 'kjv'), query })
-      if (found.passage) return found.verses.map((v) => ({ title: ref(v), text: v.text }))
+      const found = await invoke<{ passage: boolean; verses: Verse[]; guessed: boolean }>('search', { bible: load('bible', 'kjv'), query })
+      if (found.passage && !found.guessed) // a spelling mistake must not become a verse
+        return found.verses.map((v) => ({ title: ref(v), text: v.text }))
     }
     return []
   }

@@ -133,6 +133,64 @@ pub fn parse(input: &str) -> Option<Vec<Reference>> {
     Some(refs)
 }
 
+/// For somebody typing in a hurry: "john3:16", "Romans 8 vs 28", "psalm 23 verse 1 to 3", "jhon 3 16", "pslam 23".
+/// Only for what the operator types and then sees; a spelling mistake in notes must not become a verse.
+pub fn parse_loosely(input: &str) -> Option<Vec<Reference>> {
+    // Letters and numbers apart: "john3:16" -> "john 3:16". The number in front of "1john" stays.
+    let mut spaced = String::new();
+    let mut before = ' ';
+    for c in input.chars() {
+        if c.is_ascii_digit() && before.is_alphabetic() {
+            spaced.push(' ');
+        }
+        spaced.push(if c == '.' && before.is_ascii_digit() { ':' } else if c == '–' { '-' } else { c });
+        before = c;
+    }
+    // "chapter 8 verse 28 to 30" -> "8 28 - 30"
+    let words: Vec<&str> = spaced.split_whitespace().filter_map(|w| match w.trim_end_matches('.').to_lowercase().as_str() {
+        "chapter" | "chap" | "ch" | "verse" | "verses" | "vs" | "v" | "vv" | "ti" | "nkyekyemu" => None,
+        "to" | "through" => Some("-"),
+        _ => Some(w),
+    }).collect();
+    if let Some(refs) = parse(&words.join(" ")) {
+        return Some(refs);
+    }
+    // The name is misspelt: the nearest one, when there are numbers after it.
+    let numbers = words.iter().rposition(|w| w.chars().any(char::is_alphabetic))? + 1;
+    if numbers == words.len() {
+        return None;
+    }
+    let name = normalize(&words[..numbers].join(" "));
+    let length = name.chars().count();
+    let allowed = if length < 6 { 1 } else { 2 };
+    // Also against the start of the name, for "pslam" and "corinth". Whole names win, because min_by_key takes the first of equals.
+    let starts = |n: &str| n.chars().take(length).collect::<String>();
+    let near = |n: &str| if length < 4 { distance(&name, n) } else { distance(&name, n).min(distance(&name, &starts(n))) };
+    let (book, _) = NAMES.iter().map(|(n, book)| (book, near(n))).filter(|(_, d)| *d <= allowed).min_by_key(|(_, d)| *d)?;
+    parse(&format!("{} {}", BOOKS[*book as usize - 1], words[numbers..].join(" ")))
+}
+
+/// How many letters are wrong, missing, too many or have changed places.
+pub fn distance(a: &str, b: &str) -> usize {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    // d[i][j] = the distance between the first i letters of a and the first j of b
+    let mut d = vec![vec![0; b.len() + 1]; a.len() + 1];
+    for i in 0..=a.len() {
+        for j in 0..=b.len() {
+            d[i][j] = if i == 0 || j == 0 {
+                i + j
+            } else {
+                let mut best = (d[i - 1][j] + 1).min(d[i][j - 1] + 1).min(d[i - 1][j - 1] + usize::from(a[i - 1] != b[j - 1]));
+                if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
+                    best = best.min(d[i - 2][j - 2] + 1);
+                }
+                best
+            };
+        }
+    }
+    d[a.len()][b.len()]
+}
+
 /// "13", "3:16", "3:16-18", "3:16-4:2", or (after a comma, with `chapter` known) "18" or "18-20".
 fn parse_part(book: u8, part: &str, chapter: Option<u32>) -> Option<Reference> {
     let (start, end) = match part.split_once('-') {
@@ -265,6 +323,23 @@ mod tests {
         assert_eq!(names(1), ["Genesis", "1 Mose", "Gyenesis", "1 Mose"]);
         assert_eq!(names(44), ["Acts", "Asomafoɔ", "Ndwuma", "Asomafo"]);
         assert_eq!(names(66), ["Revelation", "Adiyisɛm", "Nyikyerɛ", "Adiyisɛm"]);
+    }
+
+    #[test]
+    fn a_reference_typed_in_a_hurry_is_understood() {
+        let romans = Some(vec![one(45, 8, Some(28), None)]);
+        for s in ["romans8:28", "Romans 8 vs 28", "romans chapter 8 verse 28", "Rom. 8.28", "romams 8:28", "Rmoans 8 28", "romans 8 v. 28"] {
+            assert_eq!(parse_loosely(s), romans, "{s}");
+        }
+        assert_eq!(parse_loosely("jhon 3:16"), Some(vec![one(43, 3, Some(16), None)]));
+        assert_eq!(parse_loosely("1john 4 8"), Some(vec![one(62, 4, Some(8), None)]));
+        assert_eq!(parse_loosely("1 jhon 4:8"), Some(vec![one(62, 4, Some(8), None)]));
+        assert_eq!(parse_loosely("pslam 23"), Some(vec![one(19, 23, None, None)]));
+        assert_eq!(parse_loosely("psalm 23 verse 1 to 3"), Some(vec![one(19, 23, Some(1), Some((23, 3)))]));
+        for s in ["love is patient", "god so loved", "shepherd", "table 5", "3:16", ""] {
+            assert_eq!(parse_loosely(s), None, "{s}");
+        }
+        assert_eq!(parse("jhon 3:16"), None, "notes stay strict");
     }
 
     #[test]

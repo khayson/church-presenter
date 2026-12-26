@@ -355,8 +355,8 @@ svg.part * { pointer-events: none; } /* a click counts for the whole drawing */
 .line { position: relative; height: 122px; overflow: auto hidden; scrollbar-width: thin; }
 .line.none { display: flex; align-items: center; justify-content: center; gap: 16px; }
 .run { position: relative; height: 118px; }
-.run path { fill: none; stroke-width: 9; stroke-linecap: round; }
-.run .ahead { stroke: #3a3a40; } .run .behind { stroke: #fff; }
+.run > svg path { fill: none; stroke-width: 9; stroke-linecap: round; }
+.run > svg .ahead { stroke: #3a3a40; } .run > svg .behind { stroke: #fff; }
 .run li { position: absolute; transform: translateX(-50%); }
 .stop { display: grid; justify-items: center; gap: 0; width: 100%; min-height: 0; margin-top: -20px; padding: 0 6px 4px; background: none; color: var(--muted); line-height: 1.3; }
 .stop:hover:not(:disabled), .stop:active:not(:disabled) { background: none; color: var(--text); }
@@ -559,3 +559,70 @@ button.lamp { border: 0; } button.lamp:hover:not(:disabled) { background: var(--
 .shelf .chapters { grid-template-columns: repeat(auto-fill, minmax(2.5rem, 1fr)); gap: 3px; padding: 5px 0 10px; }
 .shelf .chapters button { justify-content: center; background: var(--row); }
 .shelf .chapters .picked { background: #fff; color: #000; font-weight: 600; }
+
+/* The service as a sequence of parts, each with what is shown in it. */
+.parts { flex: 1; min-height: 0; overflow-y: auto; padding-right: 4px; }
+.parts > li { border-radius: 12px; margin-bottom: 2px; }
+.parts > li.open { background: var(--row); }
+.part-row, .parts ul li { display: flex; align-items: center; }
+.parts .pick { flex: 1; min-width: 0; justify-content: flex-start; gap: 12px; padding: 0 8px; background: none; text-align: left; cursor: grab; }
+.part-row .pick { min-height: 46px; }
+.part-row strong { font-weight: 600; font-size: 15px; overflow: hidden; text-overflow: ellipsis; }
+.parts .n { min-width: 26px; text-align: center; color: var(--muted); }
+.parts .onair .n { border-radius: 6px; background: var(--onair); color: #fff; font-weight: 600; }
+.parts ul { padding: 0 0 8px 38px; }
+.parts ul .pick { min-height: 32px; gap: 9px; color: var(--muted); }
+.parts ul .pick:hover, .parts [aria-current] { color: var(--text); }
+.parts ul [aria-current] { background: var(--raised); }
+.parts .remove { min-height: 32px; padding: 0 8px; background: none; color: var(--muted); }
+.parts .remove:hover:not(:disabled) { color: var(--text); background: var(--hover); }
+.order .end form { display: flex; gap: 6px; }
+.order .end input { flex: 1; min-width: 0; min-height: 44px; }
+.order .end form button { min-height: 44px; }
+.lead { max-width: 34em; font-size: 16px; line-height: 1.55; color: var(--muted); }
+.part-view { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.part-view .work-head { gap: 8px; }
+.part-view .name { flex: 1; min-width: 0; min-height: 44px; padding: 0 10px; margin-left: -10px; border-color: transparent; background: none; font: 24px 'Archivo Black', sans-serif; }
+.part-view .name:hover, .part-view .name:focus { border-color: var(--edge); background: var(--row); }
+.part-view .scroll { padding: 4px 22px 24px; }
+.part-view h3 { padding: 0; margin: 26px 0 12px; }
+.part-view .tiles { overflow: visible; padding: 0; grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr)); }
+.part-view .strip { align-items: center; }
+.part-view .doors { grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 10px; }
+.part-view .doors button { display: flex; align-items: center; justify-content: flex-start; gap: 16px; padding: 14px 18px; }
+.part-view .doors .icon { margin: 0; } .part-view .doors button > span { display: grid; gap: 1px; } .part-view .doors strong { font-size: 15px; }
+.orders { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 14px; margin: 22px 0; }
+.orders button { display: grid; align-content: start; justify-content: stretch; gap: 14px; padding: 20px; border-radius: 14px; background: var(--row); text-align: left; white-space: normal; }
+.orders strong { font: 17px/1.3 'Archivo Black', sans-serif; }
+.steps-in { display: grid; gap: 5px; color: var(--muted); }
+.steps-in span { padding-left: 14px; border-left: 3px solid #45454c; }
+
+/* In Service: what is in the part that is open. */
+.inside { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-x: auto; scrollbar-width: none; padding: 2px 6px; }
+.inside strong { flex-shrink: 0; margin-right: 4px; font: 15px/1.3 'Archivo Black', sans-serif; }
+.inside button { flex-shrink: 0; min-height: 34px; border-radius: 17px; }
+.inside .here { background: #fff; color: #000; }
+.inside .plus { background: none; box-shadow: inset 0 0 0 1px var(--edge); }
+.service.bible .inside { grid-column: 1 / -1; order: 1; } .service.bible .send { order: 2; }
+.service.bible .now { grid-template-rows: auto minmax(0, 1fr) auto auto; }
+.service.bible .up { width: min(100%, max(12rem, calc((100cqh - 27rem) * 1.78))); }
+.book .inside { display: none; }
+.now figure { position: relative; }
+.nothing { position: absolute; inset: 40px 0 0; display: grid; place-content: center; padding: 0 12%; text-align: center; color: var(--muted); }
+.off { position: absolute; inset: auto 6px 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 8px 8px 14px; border-radius: 0 0 10px 10px; background: var(--raised); font-size: 13px; }
+.off button { min-height: 32px; background: #fff; color: #000; font-weight: 600; }
+.stop.more i { color: #fff; } .stop.more i::before { display: none; } .stop.more i .icon { padding: 6px; box-sizing: content-box; border-radius: 50%; background: var(--raised); box-shadow: 0 0 0 6px var(--console); }
+.stop.more:hover i .icon { background: var(--hover); }
+.stop.empty:not(.here, .next, .past) i::before { background: var(--console); box-shadow: inset 0 0 0 3px #6b6b72, 0 0 0 6px var(--console); }
+.found-list h3 { padding: 6px 0; }
+
+/* Bible: what can be done with a verse stands right under it. */
+.rows .do button { width: auto; justify-content: center; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px; background: var(--raised); }
+.rows .do button:hover:not(:disabled) { background: var(--hover); }
+.rows .do .primary { background: #fff; } .rows .do .primary:hover:not(:disabled) { background: #dcdce0; }
+.do { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 12px 14px; }
+.verse mark { background: none; color: #fff; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.topics { display: flex; flex-wrap: wrap; gap: 8px; padding-bottom: 10px; }
+.topics button { min-height: 48px; gap: 12px; text-align: left; } .topics button > span { display: grid; } .topics strong { font-weight: 600; } .topics .muted { font-size: 13px; }
+.book #bible > .topics { grid-row: 3; } .book #bible > .row { grid-row: 3; }
+.start { align-content: start; } .start h3 { margin-top: 14px; } .start .buttons { padding-bottom: 8px; } .start .buttons button { width: auto; justify-content: center; border-radius: 18px; background: var(--row); }

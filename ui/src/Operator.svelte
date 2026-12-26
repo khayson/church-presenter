@@ -3,7 +3,7 @@
   import { listen } from '@tauri-apps/api/event'
   import { ask, message, open, save as chooseSave } from '@tauri-apps/plugin-dialog'
   import { tick, untrack, type ComponentProps } from 'svelte'
-  import { layoutOf, pack, type Layout, type TextPart } from './design'
+  import { designItem, layoutOf, pack, type Layout, type TextPart } from './design'
   import Designer from './Designer.svelte'
   import Designs from './Designs.svelte'
   import Editor from './Editor.svelte'
@@ -13,7 +13,8 @@
   import MediaTab from './MediaTab.svelte'
   import Screen from './Screen.svelte'
   import ScriptureTab from './ScriptureTab.svelte'
-  import { needsBible, nextUp, same, stopOf, type Place } from './service'
+  import { asParts, emptyOf, flat, needsBible, newPart, nextUp, ORDERS, parseSchedule, PART_NAMES, partOf, put, readyFor, same, scheduleText, stopOf, type Part, type Place } from './service'
+  import { TEMPLATES } from './templates'
   import ServiceLine from './ServiceLine.svelte'
   import SermonsTab from './SermonsTab.svelte'
   import SlidesTab from './SlidesTab.svelte'
@@ -25,7 +26,7 @@
   import { load, save } from './store'
   import { CELER, DEFAULT_FOR, STARTERS, themeWith, withPhotoThemes, type ThemeFor } from './themes'
   import {
-    fileName, isVideo, parseSchedule, placement, scheduleText, setLook, themeFor as slideTheme, verseSlide, writtenItem,
+    fileName, isVideo, placement, setLook, themeFor as slideTheme, verseSlide, writtenItem,
     bibleNames, fit, type Item, type Output, type Placement, type ScreenInfo, type Slide, type Song, type Theme, type Verse, type Written,
   } from './types'
 
@@ -39,7 +40,12 @@
   const busy = $derived(work === 'editor' || work === 'designer' || work === 'style')
   let under: Work = 'home' // where Done goes back to, and to which screen
   let from: typeof view = 'prepare'
-  let schedule: Item[] = $state.raw(load('schedule', []))
+  // The service: parts in order, each with what is shown in it. schedule is all of it in a row, with an empty item for an empty part.
+  let parts = $state.raw<Part[]>(load<Part[] | null>('service', null) ?? asParts(load('schedule', [])))
+  const schedule = $derived(flat(parts))
+  let into = $state<number | null>(null) // the part that is open in Prepare, by its number; what is added goes there
+  let seen = $state<number | null>(null) // the part that is open in Service
+  let partNow = $state<number | null>(null) // the part the service is at
   let preview: Item | null = $state.raw(null)
   let previewAt = $state(0)
   let live = $state.raw<Item | null>(null)
@@ -55,7 +61,6 @@
   type Tab = Item['kind'] | 'sermons'
   let tab: Tab = $state('scripture')
   let phrasesSaved = $state(0)
-  let dragFrom = -1
 
   // The song or text in the editor.
   let editing: { kind: Written; song: Song } | null = $state.raw(null)
@@ -83,7 +88,7 @@
     for (const kind of Object.keys(themeFor) as (keyof ThemeFor)[]) if (themeFor[kind] === STARTERS[0].id) themeFor[kind] = id
     save('celer', true)
   })
-  const themeOf = (item: Item | null) => !item || item.kind === 'media' || item.kind === 'design' ? null
+  const themeOf = (item: Item | null) => !item || item.kind === 'media' || item.kind === 'design' || item.kind === 'part' ? null
     : themes.find((t) => t.id === item.theme) ?? themes.find((t) => t.id === themeFor[item.kind as keyof ThemeFor]) ?? themes[0]
   // Live keeps the look it went live with, so editing a theme mid-service changes nothing on the projector.
   let liveItemTheme: Theme | null = $state.raw(null)
@@ -104,7 +109,7 @@
   let designs: Designs
   let editor: Editor | undefined = $state()
 
-  $effect(() => save('schedule', schedule))
+  $effect(() => save('service', parts))
   $effect(() => save('desk', layout))
   $effect(() => save('logo', logo))
   $effect(() => save('schedulePath', schedulePath))
@@ -162,7 +167,7 @@
   // An item that was edited or dressed takes the place of the old one everywhere but on the projector.
   function swap(old: (i: Item) => boolean, now: Item) {
     const at = (n: number) => Math.min(n, now.slides.length - 1)
-    schedule = schedule.map((i) => (old(i) ? now : i))
+    parts = parts.map((p) => (p.items.some(old) ? { ...p, items: p.items.map((i) => (old(i) ? now : i)) } : p))
     if (preview && old(preview)) { preview = now; previewAt = at(previewAt) }
     if (waiting && old(waiting.item)) waiting = { ...waiting, item: now, at: at(waiting.at) }
     if (stop && old(stop.item)) stop = { item: now, at: at(stop.at) }
@@ -196,11 +201,27 @@
   }
   // Remembers where the service is.
   function atStop() {
-    if (live && (stopOf(schedule, live) >= 0)) stop = { item: schedule[stopOf(schedule, live)], at: liveAt }
+    const at = stopOf(schedule, live)
+    if (at < 0) return
+    stop = { item: schedule[at], at: liveAt }
+    partNow = parts[partOf(parts, schedule[at])].id
   }
   // A verse is called by its own reference, also when the passage has gone on past it.
   const liveTitle = $derived((live?.verses && live.slides[liveAt]?.caption) || live?.title || '')
+  async function addHere() {
+    side = 'find'
+    await tick()
+    document.querySelector<HTMLInputElement>('.aside input.big')?.focus()
+  }
   const hide = (e: Event) => (e.currentTarget as HTMLElement).closest<HTMLElement>('[popover]')!.hidePopover()
+  const partAt = $derived(parts.findIndex((p) => p.id === partNow))
+  const partNext = $derived.by(() => { const at = upNext?.at === 0 ? partOf(parts, upNext.item) : -1; return at >= 0 && schedule.indexOf(upNext!.item) === schedule.indexOf(parts[at].items[0] ?? emptyOf(parts[at])) ? at : -1 })
+  const partSeen = $derived(parts.find((p) => p.id === seen) ?? parts[partAt] ?? parts[0] ?? null)
+  const partOpen = $derived(parts.find((p) => p.id === into) ?? null)
+  // Ready-made slides that go with a part. Anew for every part, because the same item can't be in two.
+  const readyItems = (name: string): Item[] => readyFor(name).flatMap((n) => TEMPLATES.filter((t) => t.name === n)).map((t) => designItem({ id: 0, title: t.name, lyrics: pack([t.make()]), theme: null }))
+  const readyOpen = $derived(partOpen ? readyItems(partOpen.name) : [])
+  const readySeen = $derived(partSeen ? readyItems(partSeen.name) : [])
   const film = $derived(open_ ?? live ?? schedule[0] ?? null)
   const nextVerse = $derived(waiting?.item.verses?.[waiting.at] ?? (upNext ? upNext.item.verses?.[upNext.at] : after) ?? null)
   const passages = $derived([...(live?.verses ? [live as Item] : []), ...shown.filter((i) => i.verses)].slice(0, 12))
@@ -328,7 +349,9 @@
     waiting = null
     const planned = stopOf(schedule, item)
     // Another part of the service: the side shows what that part needs.
-    if (planned >= 0 && planned !== stopAt) side = needsBible(item) ? 'bible' : 'find'
+    const part = parts[partOf(parts, item)]
+    if (part) seen = part.id
+    if (part && part.id !== partNow) side = needsBible(item, part.name) ? 'bible' : 'find'
     if (planned >= 0 || !open_ || item.kind !== 'scripture') open_ = item
     live = item
     liveAt = at
@@ -454,26 +477,83 @@
   // Prepare: says what happened, because the list may be longer than the window.
   let added = $state('')
   let addedTimer = 0
-  function add(item: Item) {
+  function add(item: Item, to = into) {
     if (schedule.includes(item)) return
-    schedule = [...schedule, item]
-    added = `Added as number ${schedule.length}`
+    let part = parts.find((p) => p.id === to)
+    if (!part) {
+      part = newPart(parts, item.title)
+      parts = [...parts, part]
+      if (desk) into = part.id
+    }
+    // Something for the part that is on now, where nothing was: it is next.
+    const wanted = !desk && !part.items.length && part.id === partNow
+    parts = put(parts, item, part.id)
+    if (wanted) choose(item, 0)
+    say(`Added to ${part.name}`)
+  }
+  function say(what: string) {
+    added = what
     clearTimeout(addedTimer)
     addedTimer = setTimeout(() => (added = ''), 2500)
-    requestAnimationFrame(() => document.querySelector('.order .list li:last-child')?.scrollIntoView({ block: 'nearest' }))
   }
+  function addPart(name: string) {
+    if (!name.trim()) return
+    const part = newPart(parts, name.trim())
+    parts = [...parts, part]
+    into = part.id
+    if (!busy) work = 'home'
+    requestAnimationFrame(() => document.querySelector('.parts > li:last-child')?.scrollIntoView({ block: 'nearest' }))
+  }
+  function renamePart(part: Part, name: string) {
+    if (!name.trim() || name === part.name) return
+    const now = { ...part, name: name.trim() }
+    parts = parts.map((p) => (p === part ? now : p))
+    // An empty part that is on now is known by its name.
+    if (live && !part.items.length && live.kind === 'part' && live.title === part.name) { live = emptyOf(now); atStop() }
+  }
+  async function removePart(part: Part) {
+    if (part.items.length && !(await ask(`Take out "${part.name}" and the ${part.items.length === 1 ? 'thing' : `${part.items.length} things`} in it?`, { title: 'Take out a part', kind: 'warning' }))) return
+    const at = parts.indexOf(part)
+    parts = parts.filter((p) => p !== part)
+    into = (parts[at] ?? parts.at(-1))?.id ?? null
+    work = 'home'
+  }
+  const takeOut = (item: Item) => {
+    parts = parts.map((p) => (p.items.includes(item) ? { ...p, items: p.items.filter((i) => i !== item) } : p))
+    if (preview === item && work === 'item') work = 'home'
+  }
+  function openPart(id: number) {
+    into = id
+    work = 'home'
+  }
+  function openItem(item: Item, part: Part) {
+    into = part.id
+    show(item, 0)
+    work = 'item'
+  }
+  // Dragging: a whole part, or one thing to a place in a part.
+  let dragged: { part: number } | { item: Item } | null = null
+  function drop(e: DragEvent, part: Part, at?: number) {
+    e.preventDefault()
+    e.stopPropagation()
+    if (!dragged) return
+    if ('item' in dragged) parts = put(parts, dragged.item, part.id, at)
+    else move(dragged.part, parts.indexOf(part))
+    dragged = null
+  }
+  const kindIcon: Record<Item['kind'], IconName> = { scripture: 'scripture', song: 'song', text: 'text', design: 'slides', media: 'media', part: 'slides' }
   // Takes the chosen thing from an editor into Next, and goes to the service.
   function makeNext(item: Item, at: number) {
     leave()
     if (view === 'prepare') view = 'service'
     choose(item, at)
   }
-  const kindName: Record<Item['kind'], string> = { scripture: 'Bible', song: 'Song', text: 'Text', design: 'Slides', media: 'Picture or video' }
+  const kindName: Record<Item['kind'], string> = { scripture: 'Bible', song: 'Song', text: 'Text', design: 'Slides', media: 'Picture or video', part: '' }
   const LIBRARY: { tab: Tab; icon: IconName; name: string; about: string }[] = [
     { tab: 'scripture', icon: 'scripture', name: 'Bible passage', about: 'Verses to read together' },
     { tab: 'song', icon: 'song', name: 'Song', about: 'From your songs, or a new one' },
     { tab: 'text', icon: 'text', name: 'Announcement or sermon', about: 'Type it, paste it, or open a Word file' },
-    { tab: 'design', icon: 'grid', name: 'Slides', about: 'Ready-made ones, or your own' },
+    { tab: 'design', icon: 'slides', name: 'Slides', about: 'Ready-made ones, or your own' },
     { tab: 'media', icon: 'media', name: 'Picture or video', about: 'From this computer' },
   ]
   function openLibrary(t: Tab) {
@@ -482,24 +562,34 @@
     work = 'library'
   }
 
-  const scheduleFiles = [{ name: 'Celer schedule', extensions: ['schedule'] }]
+  const scheduleFiles = [{ name: 'Celer service', extensions: ['schedule'] }]
   // The schedule is remembered without saving, but opening or starting another one replaces it.
-  const mayReplace = async () => !schedule.length ||
-    ask('This replaces the schedule on screen. Changes you have not saved to a file are lost.', { title: 'Replace schedule', kind: 'warning' })
+  const mayReplace = async () => !parts.length ||
+    ask('This replaces the service on the left. Changes you have not saved to a file are lost.', { title: 'Another service', kind: 'warning' })
 
   async function newSchedule() {
     if (!(await mayReplace())) return
-    schedule = []
+    startWith([])
+  }
+
+  function startWith(service: Part[]) {
+    parts = service
     schedulePath = null
+    into = parts[0]?.id ?? null
+    seen = partNow = null
+    stop = resume = null
+    waiting = null
+    open_ = null
+    work = 'home'
   }
 
   async function openSchedule() {
     try {
-      const path = await open({ title: 'Open schedule', filters: scheduleFiles })
+      const path = await open({ title: 'Open a service', filters: scheduleFiles })
       if (!path) return
       const items = parseSchedule(await invoke<string>('read_schedule', { path }))
       if (!(await mayReplace())) return
-      schedule = items
+      startWith(items)
       schedulePath = path
     } catch (e) {
       problem(e)
@@ -508,9 +598,9 @@
 
   async function saveSchedule(as = false) {
     try {
-      const path = (!as && schedulePath) || (await chooseSave({ title: 'Save schedule', defaultPath: schedulePath ?? 'Sunday.schedule', filters: scheduleFiles }))
+      const path = (!as && schedulePath) || (await chooseSave({ title: 'Save the service', defaultPath: schedulePath ?? 'Sunday.schedule', filters: scheduleFiles }))
       if (!path) return
-      await invoke('write_text', { path, contents: scheduleText(schedule) })
+      await invoke('write_text', { path, contents: scheduleText(parts) })
       schedulePath = path
       savedNote = true
       setTimeout(() => (savedNote = false), 2000)
@@ -519,17 +609,25 @@
     }
   }
   let savedNote = $state(false)
+  let partName = $state('')
   let guide = $state(!load('guided', false)) // how the service works, until it is put away
   let opening = $state(true) // the wordmark is drawn over the desk; it takes no clicks, so nobody has to wait
 
   function move(from: number, to: number) {
-    if (from < 0 || to < 0 || to >= schedule.length || from === to) return
-    const s = [...schedule]
+    if (from < 0 || to < 0 || to >= parts.length || from === to) return
+    const s = [...parts]
     s.splice(to, 0, s.splice(from, 1)[0])
-    schedule = s
+    parts = s
   }
 
-  // Keyboard alternative to dragging: Alt+↑/↓ moves the focused schedule row.
+  // Keyboard alternative to dragging: Alt+↑/↓ moves the focused part, or a thing within its part.
+  function itemKey(e: KeyboardEvent, part: Part, at: number) {
+    if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return
+    e.preventDefault()
+    e.stopPropagation()
+    parts = put(parts, part.items[at], part.id, e.key === 'ArrowUp' ? Math.max(0, at - 1) : at + 2)
+  }
+
   function rowKey(e: KeyboardEvent, i: number) {
     if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return
     e.preventDefault()
@@ -537,7 +635,7 @@
     const to = i + (e.key === 'ArrowUp' ? -1 : 1)
     move(i, to)
     // The row is re-created at its new place, so put focus back on it.
-    requestAnimationFrame(() => document.querySelectorAll<HTMLElement>('.sched .pick')[to]?.focus())
+    requestAnimationFrame(() => document.querySelectorAll<HTMLElement>('.part-row .pick')[to]?.focus())
   }
 
   // Keeps the active slide scrolled into view as Live steps through a long passage.
@@ -545,7 +643,7 @@
     if (active) node.scrollIntoView({ block: 'nearest' })
   }
 
-  const showing = $derived(placed.live !== 'off' && !black && (logoOn || !!live))
+  const showing = $derived(placed.live !== 'off' && !black && (logoOn || (!!live && live.kind !== 'part')))
   const playing = $derived(isVideo((live as Item | null)?.slides[liveAt]?.media ?? ''))
 
   // One key each, for the hand that stays on the keyboard. True when the key was used.
@@ -628,7 +726,7 @@
   <header class="topbar">
     <Wordmark small />
     <nav class="views" aria-label="Screens">
-      <button aria-current={desk ? 'page' : undefined} onclick={() => { view = from = 'prepare' }} title="Before the service: choose what will be shown">Prepare</button>
+      <button aria-current={desk ? 'page' : undefined} onclick={() => { view = from = 'prepare'; into ??= partNow ?? parts[0]?.id ?? null }} title="Before the service: choose what will be shown">Prepare</button>
       <button aria-current={view === 'service' ? 'page' : undefined} onclick={() => (view = 'service')} title="During the service: show it, one after the other">Service</button>
       <button aria-current={view === 'bible' ? 'page' : undefined} onclick={findVerse} title="Any verse, quickly (Ctrl+B)">Bible</button>
     </nav>
@@ -663,12 +761,12 @@
 
   <!-- Hidden instead of removed, so listening goes on while something is prepared. -->
   <div class="service" class:bible={side === 'bible' && view !== 'bible'} class:book={view === 'bible'} hidden={desk}>
-    {#if schedule.length}
-      <ServiceLine service={schedule} now={stopAt} next={upNext && upNext.at === 0 ? schedule.indexOf(upNext.item) : -1} showing={!!live && same(live, stop?.item)}
-                   onpick={(i) => show(schedule[i], 0)} onlive={(i) => goLive(schedule[i], 0)}
-                   onadd={async () => { side = 'find'; await tick(); document.querySelector<HTMLInputElement>('.aside input.big')?.focus() }} />
+    {#if parts.length}
+      <ServiceLine {parts} now={partAt} next={partNext} showing={!!live && same(live, stop?.item)}
+                   onpick={(i) => { seen = parts[i].id; show(parts[i].items[0] ?? emptyOf(parts[i]), 0); side = needsBible(parts[i].items[0] ?? emptyOf(parts[i]), parts[i].name) ? 'bible' : 'find' }}
+                   onlive={(i) => goLive(parts[i].items[0] ?? emptyOf(parts[i]), 0)} onadd={() => { view = 'prepare'; from = 'prepare' }} />
     {:else}
-      <div class="line none"><p class="muted">The service is empty. What you add in Prepare runs along here.</p><button onclick={() => (view = 'prepare')}>Prepare the service</button></div>
+      <div class="line none"><p class="muted">The service is empty. What you add in Prepare runs along here.</p><button onclick={() => { view = from = 'prepare' }}>Prepare the service</button></div>
     {/if}
     <div class="floor">
       <Listen isLive={(i) => i.slides.length > 1 ? same(i, live) : i.title === liveTitle} isNext={(i) => same(i, upNext?.item)} onshow={show} onlive={goLive} onheard={heardLive} onsure={heardSure} onsaved={() => phrasesSaved++} />
@@ -680,6 +778,10 @@
               <figcaption><span class="tag" class:onair={!!live}>On the screen</span><strong>{liveTitle || 'Nothing yet'}</strong>
                 {#if live && live.slides.length > 1}<span class="muted count">{liveAt + 1} of {live.slides.length}</span>{/if}</figcaption>
               {#if !desk}<Screen slide={live?.slides[liveAt] ?? null} theme={liveTheme} {black} logo={logoOn ? logo : null} {alert} {paused} {restarts} video="muted" />{/if}
+              {#if live?.kind === 'part'}<p class="nothing">Nothing to show in this part. The church sees a black screen.</p>{/if}
+              {#if live && placed.live === 'off'}
+                <div class="off"><span>The projector is off, so nobody sees this.</span><button popovertarget="more">Turn it on</button></div>
+              {/if}
               {#if guide && !live && !black && !logoOn}
                 <div class="guide-box"><p><strong>Click anything</strong> and it waits in Next.</p><p><strong>Press Space</strong> and the church sees it.</p><p>Red is on the screen. Amber is next.</p>
                   <button onclick={() => { guide = false; save('guided', true) }}>I understand</button></div>
@@ -689,6 +791,7 @@
               <figcaption><span class="tag">Next</span><strong>{next?.title ?? 'Nothing'}</strong>
                 {#if waiting}<button onclick={() => (waiting = null)} aria-label="Take {waiting.item.title} out of Next" title="Not this one"><Icon name="x" size={16} /></button>{/if}</figcaption>
               <Screen small slide={next?.slide ?? null} theme={next?.theme} />
+              {#if next?.item.kind === 'part'}<p class="nothing">Nothing added yet</p>{/if}
             </figure>
           </div>
           {#if playing}
@@ -697,7 +800,18 @@
               <button onclick={() => restarts++}><Icon name="restart" />Restart</button>
             </div>
           {/if}
-          {#if film}
+          {#if partSeen}
+            <!-- What is in this part, and the place to put something in while the service runs. -->
+            <div class="inside" role="group" aria-label="In {partSeen.name}">
+              <strong>{partSeen.name}</strong>
+              {#each partSeen.items as item (item)}
+                <button class:here={same(item, film)} onclick={() => show(item, 0)} title="Click: it waits in Next"><Icon name={kindIcon[item.kind]} size={17} />{item.title}</button>
+              {/each}
+              <button class="plus" onclick={addHere} title="Find something to show in {partSeen.name}"><Icon name="plus" size={17} />Add{partSeen.items.length ? '' : ' something'}</button>
+              {#if added}<span class="muted" role="status">{added}</span>{/if}
+            </div>
+          {/if}
+          {#if film && film.kind !== 'part'}
             <ol class="film" aria-label="Slides of {film.title}">
               {#each film.slides as s, i}
                 {@const on = same(film, live) && i === liveAt}
@@ -737,9 +851,9 @@
           </div>
           <!-- Mounted anew when coming back from Prepare, so both use the Bible that was chosen last. -->
           {#if !desk}
-            <div class="pane" id="bible" hidden={side !== 'bible' && view !== 'bible'}><ScriptureTab bind:this={bibleTab} wide={view === 'bible'} onsend={sendNext} onshow={show} onlive={goLive} liveVerse={live?.verses?.[liveAt] ?? null} {nextVerse} used={passages} /></div>
-            <div class="pane" hidden={side !== 'find' || view === 'bible'}><Find lately={shown} saved={wordsSaved} look={(item, slide) => slideTheme(slide, themes, themeOf(item))} onshow={show} onlive={goLive}
-              onadd={(item) => (schedule = schedule.toSpliced(stopAt < 0 ? schedule.length : stopAt + 1, 0, item))} /></div>
+            <div class="pane" id="bible" hidden={side !== 'bible' && view !== 'bible'}><ScriptureTab bind:this={bibleTab} wide={view === 'bible'} onsend={sendNext} onadd={(item) => add(item, partSeen?.id ?? null)} addTo={partSeen?.name ?? ''} onshow={show} onlive={goLive} liveVerse={live?.verses?.[liveAt] ?? null} {nextVerse} used={passages} /></div>
+            <div class="pane" hidden={side !== 'find' || view === 'bible'}><Find ready={readySeen} addTo={partSeen?.name ?? 'the service'} lately={shown.filter((i) => i.kind !== 'part')} saved={wordsSaved} look={(item, slide) => slideTheme(slide, themes, themeOf(item))} onshow={show} onlive={goLive}
+              onadd={(item) => add(item, partSeen?.id ?? null)} /></div>
           {/if}
         </aside>
       </div>
@@ -751,47 +865,105 @@
     <section class="order" aria-labelledby="order-h" hidden={busy}>
       <header><h1 id="order-h">{schedulePath ? fileName(schedulePath).replace(/\.schedule$/, '') : 'This service'}</h1>
         <button popovertarget="file">File</button></header>
-      <p class="muted" role="status">{added || (savedNote ? 'Saved' : schedule.length ? `${schedule.length} thing${schedule.length === 1 ? '' : 's'}, shown from top to bottom` : 'Nothing in it yet')}</p>
+      <p class="muted" role="status">{added || (savedNote ? 'Saved' : parts.length ? 'From the first thing to the last' : 'Nothing in it yet')}</p>
       <div id="file" class="popover menu" popover>
         <button onclick={(e) => { hide(e); newSchedule() }}>Start a new service</button>
         <button onclick={(e) => { hide(e); openSchedule() }}>Open a service</button>
-        <button disabled={!schedule.length} onclick={(e) => { hide(e); saveSchedule() }}>Save</button>
-        <button disabled={!schedule.length} onclick={(e) => { hide(e); saveSchedule(true) }}>Save under another name</button>
+        <button disabled={!parts.length} onclick={(e) => { hide(e); saveSchedule() }}>Save</button>
+        <button disabled={!parts.length} onclick={(e) => { hide(e); saveSchedule(true) }}>Save under another name</button>
       </div>
-      <ol class="list">
-        {#each schedule as item, i (item)}
-          <li class="sched" class:active={work === 'item' && item === preview} class:onair={same(item, live)} draggable="true"
-              ondragstart={() => (dragFrom = i)} ondragover={(e) => e.preventDefault()} ondrop={() => move(dragFrom, i)}>
-            <button class="pick" onclick={() => { show(item, 0); work = 'item' }} onkeydown={(e) => rowKey(e, i)} title="Click to see or change it. Drag, or Alt+↑/↓, to move it">
-              <span class="num n">{i + 1}</span>
-              <span class="title"><strong>{item.title}</strong><span class="muted">{kindName[item.kind]}{item.slides.length > 1 ? `, ${item.slides.length} slides` : ''}</span></span>
-            </button>
-            <button class="remove" onclick={() => { schedule = schedule.filter((s) => s !== item); if (preview === item) work = 'home' }} aria-label="Take {item.title} out" title="Take it out"><Icon name="x" size={16} /></button>
+      <ol class="parts">
+        {#each parts as part, i (part.id)}
+          <li class:open={part.id === into} class:onair={live && part.id === partNow} draggable="true" ondragstart={() => (dragged = { part: i })} ondragover={(e) => e.preventDefault()} ondrop={(e) => drop(e, part)}>
+            <div class="part-row">
+              <button class="pick" aria-current={part.id === into && work === 'home' ? 'true' : undefined} onclick={() => openPart(part.id)} onkeydown={(e) => rowKey(e, i)} title="Click to see or fill it. Drag, or Alt+↑/↓, to move it">
+                <span class="num n">{i + 1}</span><strong>{part.name}</strong>
+              </button>
+              <button class="remove" onclick={() => openPart(part.id)} aria-label="Add to {part.name}" title="Add to {part.name}"><Icon name="plus" size={18} /></button>
+            </div>
+            {#if part.items.length}
+              <ul>
+                {#each part.items as item, k (item)}
+                  <li draggable="true" ondragstart={(e) => { e.stopPropagation(); dragged = { item } }} ondrop={(e) => drop(e, part, k)}>
+                    <button class="pick" aria-current={work === 'item' && item === preview ? 'true' : undefined} onclick={() => openItem(item, part)} onkeydown={(e) => itemKey(e, part, k)}><Icon name={kindIcon[item.kind]} size={17} /><span class="grow">{item.title}</span></button>
+                    <button class="remove" onclick={() => takeOut(item)} aria-label="Take {item.title} out" title="Take it out"><Icon name="x" size={16} /></button>
+                  </li>
+                {/each}
+              </ul>
+            {/if}
           </li>
         {/each}
       </ol>
       <div class="end">
-        {#if work !== 'home'}<button class="primary" onclick={() => (work = 'home')}><Icon name="plus" />Add something</button>{/if}
-        <button disabled={!schedule.length} onclick={() => (view = 'service')}>{live ? 'Back to the service' : 'Go to the service'}<Icon name="next" /></button>
+        <form onsubmit={(e) => { e.preventDefault(); addPart(partName); partName = '' }}>
+          <input bind:value={partName} list="part-names" placeholder="Add a part, such as Choir" aria-label="Name of a new part" />
+          <button type="submit" disabled={!partName.trim()} aria-label="Add the part"><Icon name="plus" /></button>
+          <datalist id="part-names">{#each PART_NAMES.filter((n) => !parts.some((p) => p.name === n)) as n}<option value={n}></option>{/each}</datalist>
+        </form>
+        <button class="primary" disabled={!parts.length} onclick={() => (view = 'service')}>{live ? 'Back to the service' : 'Go to the service'}<Icon name="next" /></button>
       </div>
     </section>
     {#if !busy}<Splitter bind:value={layout.order} min={20} max={45} reset={DEFAULT.order} label="Resize the order of service" />{/if}
 
     <div class="work">
-      {#if work === 'home'}
-        <section class="home" aria-labelledby="add-h">
-          <h1 id="add-h">What do you want to add?</h1>
-          <div class="doors">
-            {#each LIBRARY as { tab: t, icon, name, about }}
-              <button onclick={() => openLibrary(t)}><Icon name={icon} size={30} /><strong>{name}</strong><span class="muted">{about}</span></button>
+      {#if work === 'home' && !parts.length}
+        <section class="home" aria-labelledby="start-h">
+          <h1 id="start-h">How does your service go?</h1>
+          <p class="muted">Start from one of these. You can change every part afterwards.</p>
+          <div class="orders">
+            {#each ORDERS as order}
+              <button onclick={() => startWith(order.parts.reduce<Part[]>((all, name) => [...all, newPart(all, name)], []))}>
+                <strong>{order.name}</strong>
+                <span class="steps-in">{#each order.parts as name}<span>{name}</span>{/each}</span>
+              </button>
             {/each}
-            <button onclick={() => openLibrary('sermons')}><Icon name="mic" size={30} /><strong>Sermons you listened to</strong><span class="muted">Read them, or make slides from them</span></button>
+          </div>
+          <p class="muted">Or type the first part at the bottom left.</p>
+        </section>
+      {:else if work === 'home' && partOpen}
+        <section class="part-view" aria-label={partOpen.name}>
+          <header class="work-head">
+            {#key partOpen.id}<input class="name" value={partOpen.name} onchange={(e) => renamePart(partOpen!, e.currentTarget.value)} aria-label="Name of this part" />{/key}
+            <button disabled={parts[0] === partOpen} onclick={() => move(parts.indexOf(partOpen!), parts.indexOf(partOpen!) - 1)} aria-label="Earlier" title="Earlier in the service"><Icon name="up" /></button>
+            <button disabled={parts.at(-1) === partOpen} onclick={() => move(parts.indexOf(partOpen!), parts.indexOf(partOpen!) + 1)} aria-label="Later" title="Later in the service"><Icon name="down" /></button>
+            <button onclick={() => removePart(partOpen!)}><Icon name="delete" />Take out</button>
+          </header>
+          <div class="scroll">
+            {#if partOpen.items.length}
+              <ol class="tiles">
+                {#each partOpen.items as item (item)}
+                  <li class="design-tile"><button class="mini" onclick={() => openItem(item, partOpen!)}>
+                    <Screen small slide={item.slides[0]} theme={slideTheme(item.slides[0], themes, themeOf(item))} />
+                    <span class="strip"><Icon name={kindIcon[item.kind]} size={17} /><span class="grow">{item.title}</span>{#if item.slides.length > 1}<span class="muted">{item.slides.length}</span>{/if}</span></button>
+                    <button class="open" onclick={() => takeOut(item)} aria-label="Take {item.title} out" title="Take it out"><Icon name="x" size={16} /></button></li>
+                {/each}
+              </ol>
+            {:else}
+              <p class="lead">What should the church see during {partOpen.name}? You can leave it empty, or add something while the service runs.</p>
+            {/if}
+            {#if readyOpen.some((r) => !partOpen!.items.some((i) => same(i, r)))}
+              <h3>Ready for this, one click</h3>
+              <ul class="tiles">
+                {#each readyOpen.filter((r) => !partOpen!.items.some((i) => same(i, r))) as item (item.title)}
+                  <li><button class="mini" onclick={() => add(item)} title="Add to {partOpen.name}"><Screen small slide={item.slides[0]} /><span class="strip"><Icon name="plus" size={17} /><span class="grow">{item.title}</span></span></button></li>
+                {/each}
+              </ul>
+            {/if}
+            <h3>{partOpen.items.length || readyOpen.length ? 'Or add' : 'Add'}</h3>
+            <div class="doors">
+              {#each LIBRARY as { tab: t, icon, name, about }}
+                <button onclick={() => openLibrary(t)}><Icon name={icon} size={26} /><span><strong>{name}</strong><span class="muted">{about}</span></span></button>
+              {/each}
+              <button onclick={() => openLibrary('sermons')}><Icon name="mic" size={26} /><span><strong>Sermons you listened to</strong><span class="muted">Read them, or make slides from them</span></span></button>
+            </div>
           </div>
         </section>
+      {:else if work === 'home'}
+        <section class="home"><p class="lead">Choose a part on the left.</p></section>
       {/if}
 
       <div class="library-box" hidden={work !== 'library'}>
-        <header class="work-head"><button onclick={() => (work = 'home')}><Icon name="prev" />Add something else</button><h1>{LIBRARY.find((l) => l.tab === tab)?.name ?? 'Sermons you listened to'}</h1></header>
+        <header class="work-head"><button onclick={() => (work = 'home')}><Icon name="prev" />{partOpen?.name ?? 'Back'}</button><h1>{LIBRARY.find((l) => l.tab === tab)?.name ?? 'Sermons you listened to'}</h1></header>
         <div class="bench" class:alone={tab === 'sermons'}>
           <section class="library" aria-label="Library">
             <!-- Hidden instead of removed so each keeps its search and typed text; the Bible is made anew, to use the one chosen last. -->
@@ -807,9 +979,9 @@
             <section class="chosen" aria-label="Chosen">
               {#if preview}
                 {@render looked(preview)}
-                <button class="primary go" disabled={schedule.includes(preview)} onclick={() => add(preview!)}>{#if schedule.includes(preview)}In the service{:else}<Icon name="plus" />Add to the service{/if}</button>
+                <button class="primary go" disabled={schedule.includes(preview)} onclick={() => add(preview!)}>{#if schedule.includes(preview)}In the service{:else}<Icon name="plus" />Add to {partOpen?.name ?? 'the service'}{/if}</button>
               {:else}
-                <p class="empty">Click one on the left to see it here. Then add it to the service.</p>
+                <p class="empty">Click one on the left to see it here. Then add it to {partOpen?.name ?? 'the service'}.</p>
               {/if}
             </section>
           {/if}
@@ -818,7 +990,7 @@
 
       {#if work === 'item' && preview}
         <section class="item-box" aria-label={preview.title}>
-          <header class="work-head"><h1>{preview.title}</h1><span class="muted grow">{kindName[preview.kind]}</span>{@render changes(preview)}</header>
+          <header class="work-head">{#if partOpen}<button onclick={() => (work = 'home')}><Icon name="prev" />{partOpen.name}</button>{/if}<h1>{preview.title}</h1><span class="muted grow">{kindName[preview.kind]}</span>{@render changes(preview)}</header>
           <ol class="tiles" aria-label="Slides">
             {#each preview.slides as s, i}
               <li><button class="mini" class:here={i === previewAt && preview.slides.length > 1} aria-current={i === previewAt} onclick={() => (previewAt = i)}>
@@ -832,7 +1004,7 @@
         <div class="editor-box">
           {#key editing}
             <Editor bind:this={editor} {...editing} {themes} {themeOf} onshow={makeNext} scheduled={!!editingId && schedule.some((i) => i.kind === editing?.kind && i.song === editingId)}
-                    onsaved={written} oncopy={(s) => edit(editing!.kind, s)} ondesign={design} ondress={dress} onschedule={add} onclose={leave}
+                    onsaved={written} oncopy={(s) => edit(editing!.kind, s)} ondesign={design} ondress={dress} onschedule={(item) => add(item)} onclose={leave}
                     ondeleted={() => { wordsSaved++; leave() }} />
           {/key}
         </div>
@@ -841,7 +1013,7 @@
         <div class="designer-box">
           {#key drawn}
             <Designer song={drawn} scheduled={!!drawnId && schedule.some((i) => i.kind === 'design' && i.song === drawnId)} onsaved={written} onshow={makeNext}
-                      oncopy={design} ondress={(...chosen) => designs.open(...chosen)} onschedule={add} onclose={leave} ondeleted={() => { wordsSaved++; leave() }} />
+                      oncopy={design} ondress={(...chosen) => designs.open(...chosen)} onschedule={(item) => add(item)} onclose={leave} ondeleted={() => { wordsSaved++; leave() }} />
           {/key}
         </div>
       {/if}

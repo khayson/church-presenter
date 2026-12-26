@@ -1,6 +1,6 @@
 //! One Bible translation stored in its own SQLite file (schema: scripts/schema.sql).
 
-use crate::reference::{names, plain_letters, Reference, LANGUAGES};
+use crate::reference::{distance, names, plain_letters, Reference, LANGUAGES};
 use rusqlite::{Connection, OpenFlags, Row};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -119,7 +119,57 @@ impl Bible {
              WHERE verses_fts MATCH ?1 ORDER BY rank LIMIT ?2"
         ))?;
         let rows = stmt.query_map((fts_query.join(" ") + "*", limit), |row| self.to_verse(row))?;
-        rows.collect()
+        let mut found = rows.collect::<rusqlite::Result<Vec<_>>>()?;
+        // The words in this order first. Sorting keeps the best matches in front among equals.
+        let asked = words(query);
+        found.sort_by_key(|v| std::cmp::Reverse(longest_run(&asked, &words(&v.text))));
+        Ok(found)
+    }
+
+    /// When search finds nothing: the verses with most of the words, also when some are misspelt or half remembered.
+    pub fn search_closest(&self, query: &str, limit: usize) -> rusqlite::Result<Vec<Verse>> {
+        // Every word of this Bible, from its own index. The table is only a view on it, and temp because the file is read-only.
+        self.conn.execute("CREATE VIRTUAL TABLE IF NOT EXISTS temp.vocabulary USING fts5vocab(main, verses_fts, row)", [])?;
+        let known = self.conn.prepare("SELECT term FROM temp.vocabulary")?
+            .query_map([], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()?;
+        let asked: Vec<String> = words(query).into_iter().filter(|w| w.chars().count() > 2).collect();
+        // For each word: the word itself, or the ones that are spelt nearly the same.
+        let mut meant: Vec<Vec<String>> = Vec::new();
+        for word in &asked {
+            if known.iter().any(|k| k.starts_with(word.as_str())) {
+                meant.push(vec![word.clone()]);
+                continue;
+            }
+            let allowed = if word.chars().count() < 6 { 1 } else { 2 };
+            let near: Vec<(usize, &String)> = known.iter().map(|k| (distance(word, k), k)).filter(|(d, _)| *d <= allowed).collect();
+            // Of the nearest, those that begin most like it: "shepard" is "shepherd" rather than "sheared".
+            let same_start = |k: &str| k.chars().zip(word.chars()).take_while(|(a, b)| a == b).count();
+            if let Some(best) = near.iter().map(|(d, k)| (*d, std::cmp::Reverse(same_start(k)))).min() {
+                meant.push(near.iter().filter(|(d, k)| (*d, std::cmp::Reverse(same_start(k))) == best).map(|(_, k)| k.to_string()).collect());
+            }
+        }
+        if meant.is_empty() || meant.len() * 2 < asked.len() {
+            return Ok(Vec::new());
+        }
+        let any: Vec<String> = meant.iter().flatten().map(|w| format!("\"{w}\"*")).collect();
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT {COLUMNS} FROM verses_fts JOIN verses v ON v.rowid = verses_fts.rowid
+             WHERE verses_fts MATCH ?1 ORDER BY rank LIMIT 400"
+        ))?;
+        let found = stmt.query_map([any.join(" OR ")], |row| self.to_verse(row))?.collect::<rusqlite::Result<Vec<_>>>()?;
+        // How many of the asked words each verse has; verses with fewer than the best are not worth reading.
+        let count = |v: &Verse| {
+            let text = words(&v.text);
+            meant.iter().filter(|ways| ways.iter().any(|w| text.iter().any(|t| t.starts_with(w.as_str())))).count()
+        };
+        let mut counted: Vec<(usize, usize, Verse)> = found.into_iter().map(|v| (count(&v), longest_run(&asked, &words(&v.text)), v)).collect();
+        let best = counted.iter().map(|(n, _, _)| *n).max().unwrap_or(0);
+        if best * 2 < asked.len() {
+            return Ok(Vec::new());
+        }
+        counted.retain(|(n, _, _)| *n == best);
+        counted.sort_by_key(|(_, run, _)| std::cmp::Reverse(*run));
+        Ok(counted.into_iter().map(|(_, _, v)| v).take(limit).collect())
     }
 
     /// The verse somebody is quoting: at least six words in a row are the same.
@@ -226,6 +276,15 @@ mod tests {
     #[test]
     fn lists_only_the_books_it_has() {
         assert_eq!(test_bible().books().unwrap(), [(43, 4), (46, 13)]);
+    }
+
+    #[test]
+    fn half_remembered_and_misspelt_words_are_found() {
+        let b = test_bible();
+        assert!(b.search("god so love the wrold", 10).unwrap().is_empty());
+        assert_eq!(refs(&b.search_closest("god so love the wrold", 10).unwrap())[0], "John 3:16");
+        assert!(b.search_closest("xylophone quartz", 10).unwrap().is_empty());
+        assert!(b.search_closest("", 10).unwrap().is_empty());
     }
 
     #[test]

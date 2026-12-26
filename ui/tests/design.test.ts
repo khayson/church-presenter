@@ -6,7 +6,8 @@ import { GRAPHICS } from '../src/graphics.ts'
 import { PHOTOS, photoUrl } from '../src/photos.ts'
 import { TEMPLATES } from '../src/templates.ts'
 import { CELER, PHOTO_THEMES, STARTERS, themeWith, withPhotoThemes } from '../src/themes.ts'
-import { fit, parseSchedule, scheduleText } from '../src/types.ts'
+import { asParts, parseSchedule, readyFor, ORDERS, PART_NAMES, scheduleText } from '../src/service.ts'
+import { fit } from '../src/types.ts'
 
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} is not ${b}`)
 
@@ -16,7 +17,7 @@ test('a design keeps everything, and its words are there for the stage and the l
   const item = designItem({ id: 4, title: 'Harvest', lyrics: pack(slides), theme: null })
   assert.equal(item.slides.length, slides.length)
   assert.equal(item.slides[1].text, 'Title\nSecond line')
-  assert.deepEqual(parseSchedule(scheduleText([item])), [item])
+  assert.deepEqual(parseSchedule(scheduleText(asParts([item])))[0].items, [item])
   for (const broken of ['', 'x', '{}', '{"slides":[{}]}']) assert.deepEqual(unpack(broken), [])
 })
 
@@ -163,4 +164,10 @@ test('lining up', () => {
   const t = newText({ x: 1, y: 1, w: 20, h: 10 }, '')
   lineUp(t, 'right'); lineUp(t, 'bottom')
   assert.deepEqual([t.x, t.y], [75, HEIGHT - 15])
+})
+
+test('the ready-made slides for a part exist', () => {
+  for (const name of [...PART_NAMES, ...ORDERS.flatMap((o) => o.parts)]) for (const t of readyFor(name)) assert.ok(TEMPLATES.some((x) => x.name === t), t)
+  assert.deepEqual(readyFor('Opening prayer'), ['Prayer', 'All night prayer'])
+  assert.deepEqual(readyFor('Something else'), [])
 })

@@ -23,7 +23,8 @@ export type Output = {
 
 // One entry in the schedule: a passage, a song, an announcement, a picture, a video or slides laid out by hand. Its slides are shown one at a time.
 // `verses` is kept for scripture so a live passage can run on past its last verse; `song` is the number of a song or text in its library.
-export type Item = { kind: 'scripture' | 'song' | 'text' | 'media' | 'design'; title: string; slides: Slide[]; verses?: Verse[]; song?: number; theme?: number }
+// 'part' is a part of the service with nothing to show (service.ts); it is never saved.
+export type Item = { kind: 'scripture' | 'song' | 'text' | 'media' | 'design' | 'part'; title: string; slides: Slide[]; verses?: Verse[]; song?: number; theme?: number }
 export type Written = 'song' | 'text' // the kinds that are typed in the editor
 
 export const ref = (v: Verse) => `${v.book_name} ${v.chapter}:${v.verse}`
@@ -160,22 +161,6 @@ export function fit(text: string, max = 6, w = 92, h = 42): number {
     if (rows * size * 1.3 <= h) return size
   }
   return 1
-}
-
-// A schedule file is the list of items as JSON. Anything else is refused, so a wrong file can't break the desk mid-service.
-export const scheduleText = (items: Item[]) => JSON.stringify({ churchPresenterSchedule: 1, items }, null, 1)
-
-export function parseSchedule(text: string): Item[] {
-  let items: unknown
-  try {
-    const file = JSON.parse(text)
-    if (file.churchPresenterSchedule === 1) items = file.items
-  } catch { /* not JSON: refused below */ }
-  const ok = Array.isArray(items) && items.every((i) =>
-    ['scripture', 'song', 'text', 'media', 'design'].includes(i?.kind) && typeof i.title === 'string' && Array.isArray(i.slides) && i.slides.length > 0 &&
-    i.slides.every((s: Slide) => typeof s?.text === 'string' && typeof s.caption === 'string'))
-  if (!ok) throw new Error('This file is not a Celer schedule.')
-  return items as Item[]
 }
 
 // Where each output window goes: 'off', 'window', or a screen's name.
