@@ -1,0 +1,27 @@
+{
+  "bundle": {
+    "resources": [
+      "bibles/*.sqlite",
+      "speech/whisper-server.exe",
+      "speech/whisper.dll",
+      "speech/ggml.dll",
+      "speech/ggml-base.dll",
+      "speech/ggml-cpu-*.dll",
+      "speech/msvcp140.dll",
+      "speech/vc*.dll",
+      "speech/small.bin",
+      "speech/base.bin",
+      "speech/silence.bin"
+    ],
+    "windows": {
+      "webviewInstallMode": {
+        "type": "embedBootstrapper",
+        "silent": true
+      },
+      "nsis": {
+        "installerIcon": "icons/icon.ico",
+        "installerHooks": "installer.nsh"
+      }
+    }
+  }
+}

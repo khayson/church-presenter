@@ -12,7 +12,7 @@ use sermons::{Line, Sermon, Sermons};
 use songs::{Song, Songs};
 use speech::Speech;
 use spoken::Place;
-use std::{fs, path::Path, sync::Mutex, time::{SystemTime, UNIX_EPOCH}};
+use std::{fs, path::{Path, PathBuf}, sync::Mutex, time::{SystemTime, UNIX_EPOCH}};
 use tauri::{ipc::{InvokeBody, Request}, path::BaseDirectory, AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 /// The two windows the congregation and the stage see.
@@ -240,7 +240,6 @@ fn delete_song(kind: String, id: i64, state: State<AppState>) -> Result<(), Stri
 /// Loads the speech model. Takes a few seconds, so it runs off the main thread.
 #[tauri::command(async)]
 fn start_speech(state: State<AppState>, app: AppHandle) -> Result<(), String> {
-    // shortcut: the installer doesn't carry the speech files (1.3 GB) yet; decide how to ship them before the first release.
     let folder = if cfg!(debug_assertions) {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("speech")
     } else {
@@ -335,6 +334,19 @@ fn delete_sermon(id: i64, state: State<AppState>) -> Result<(), String> {
     state.sermons.lock().unwrap().delete(id).map_err(|e| e.to_string())
 }
 
+/// The folder "data" beside the program, if there is one. Then this is the USB version (scripts/build_release.py)
+/// and everything is kept there, so it goes along to the next computer.
+fn usb_data() -> Option<PathBuf> {
+    let folder = std::env::current_exe().ok()?.parent()?.join("data");
+    folder.is_dir().then_some(folder)
+}
+
+/// The drive the USB version runs from, such as "E:". The next computer may give the stick another letter.
+#[tauri::command]
+fn usb_drive() -> Option<String> {
+    usb_data()?.to_str()?.get(..2).map(String::from)
+}
+
 /// Opens every Bible file in the folder, English first.
 fn open_bibles(folder: &Path) -> Result<Vec<Bible>, String> {
     let entries = fs::read_dir(folder).map_err(|e| format!("cannot read {}: {e}", folder.display()))?;
@@ -360,7 +372,10 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let bibles = open_bibles(&app.path().resolve("bibles", BaseDirectory::Resource)?)?;
-            let data = app.path().app_data_dir()?;
+            let usb = usb_data();
+            // Songs, texts and transcripts. The browser part keeps the schedule, themes and settings in its own folder.
+            let data = match &usb { Some(folder) => folder.clone(), None => app.path().app_data_dir()? };
+            let browser = match &usb { Some(folder) => folder.join("browser"), None => app.path().app_local_data_dir()? };
             fs::create_dir_all(&data)?;
             let songs = Songs::open(&data.join("songs.sqlite"))
                 .map_err(|e| format!("cannot open the song library in {}: {e}", data.display()))?;
@@ -376,11 +391,12 @@ pub fn run() {
                     .title(title)
                     .inner_size(960.0, 540.0) // the size when shown "In a window"
                     .additional_browser_args(BROWSER_ARGS)
+                    .data_directory(browser.clone()) // must be the same for every window
                     .visible(false)
                     .build()?;
             }
             // The operator window comes last ("create": false in tauri.conf.json), because its page uses everything above.
-            WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?.build()?;
+            WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?.data_directory(browser).build()?;
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -398,7 +414,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             search, bibles, books, adjacent, set_output, get_output, screens, place_output, write_text, read_schedule,
             list_songs, save_song, delete_song, import_easyworship, start_speech, stop_speech, transcribe, detect,
-            add_line, list_sermons, sermon_lines, rename_sermon, delete_sermon
+            add_line, list_sermons, sermon_lines, rename_sermon, delete_sermon, usb_drive
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

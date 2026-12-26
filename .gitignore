@@ -4,3 +4,6 @@ src-tauri/bibles/*.sqlite
 
 # Downloaded by scripts/get_speech.py
 src-tauri/speech/
+
+# Made by scripts/build_release.py
+release/

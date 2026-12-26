@@ -6,7 +6,8 @@ The team is new to Rust: keep Rust simple and readable, no clever generics or ma
 ## Stack
 - Tauri 2: Rust core in `src-tauri/`, Svelte + TypeScript UI in `ui/`
 - SQLite via `rusqlite` (bundled feature)
-- Speech: whisper.cpp's ready-made CUDA server, run as a child process on 127.0.0.1 (speech.rs), so nobody needs the CUDA toolkit to build the app. Model large-v3-turbo (q5_0) with Silero to skip silence. Get the files (1.3 GB, not in git) with `python scripts/get_speech.py`
+- Speech: whisper.cpp's ready-made CUDA server, run as a child process on 127.0.0.1 (speech.rs), so nobody needs the CUDA toolkit to build the app. Model large-v3-turbo (q5_0) with Silero to skip silence. Without a usable NVIDIA card it runs on the processor with small.en, or base.en under 8 threads. Get the files (1.5 GB, not in git) with `python scripts/get_speech.py`
+- Handing out: `python scripts/build_release.py` makes release/ (not in git): an installer (NSIS, for one user, no admin rights) with an NVIDIA folder beside it, because NSIS stops at 2 GB, and a USB folder. What goes in the installer: src-tauri/release.json. A folder named `data` beside the program makes it the USB version: everything is kept there
 - Listening: ui/src/listen.ts cuts the microphone into phrases, and looks at the unfinished one every 0.7 s → `transcribe` → `detect` (spoken.rs for references, `Bible::quoted` for quotations) → Listen.svelte → `add_line` (sermons.rs) keeps each phrase in sermons.sqlite, never the sound
 - Later: GStreamer (`gstreamer-rs`) for streaming with NVIDIA NVENC (`nvh264enc`); a local text model (GGUF from Hugging Face)/Gemini over HTTP via `reqwest`
 - Target PC: Windows 11, NVIDIA RTX 3050 6 GB

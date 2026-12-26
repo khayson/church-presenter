@@ -1,6 +1,6 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "church-presenter",
+  "productName": "Church Presenter",
   "version": "0.1.0",
   "identifier": "org.churchpresenter.app",
   "build": {
@@ -40,7 +40,7 @@
     "resources": [
       "bibles/*.sqlite"
     ],
-    "targets": "all",
+    "targets": ["nsis"],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -48,8 +48,6 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "android": {
-      "debugApplicationIdSuffix": ".debug"
-    }
+    "shortDescription": "Church Bible presentation"
   }
 }
