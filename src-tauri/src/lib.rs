@@ -445,7 +445,7 @@ fn open_bibles(folder: &Path, notes: &mut Vec<String>) -> Result<Vec<Bible>, Str
         }
     }
     if bibles.is_empty() {
-        return Err(format!("no Bibles in {} (run scripts/build_kjv.py, scripts/build_english.py and scripts/build_twi.py)", folder.display()));
+        return Err(format!("The Bibles are missing. Install Celer again, or copy the USB version again. (They belong in {}; developers: see scripts/build_kjv.py)", folder.display().to_string().trim_start_matches(r"\\?\")));
     }
     bibles.sort_by_key(|b| b.language);
     Ok(bibles)
