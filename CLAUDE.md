@@ -9,7 +9,9 @@ The team is new to Rust: keep Rust simple and readable, no clever generics or ma
 - Tauri 2: Rust core in `src-tauri/`, Svelte + TypeScript UI in `ui/`
 - SQLite via `rusqlite` (bundled feature)
 - Speech: whisper.cpp's ready-made CUDA server, run as a child process on 127.0.0.1 (speech.rs), so nobody needs the CUDA toolkit to build the app. Model large-v3-turbo (q5_0) with Silero to skip silence. Without a usable NVIDIA card it runs on the processor with small.en, or base.en under 8 threads. Get the files (1.5 GB, not in git) with `python scripts/get_speech.py`
-- Handing out: `python scripts/build_release.py` makes release/ (not in git): an installer (NSIS, for one user, no admin rights) with an NVIDIA folder beside it, because NSIS stops at 2 GB, and a USB folder. What goes in the installer: src-tauri/release.json. A folder named `data` beside the program makes it the USB version: everything is kept there
+- Handing out: `python scripts/build_release.py` makes release/ (not in git): one installer (NSIS, for one user, no admin rights) that adds the large speech model only where there is an NVIDIA card, and a USB folder, also in a small version without the NVIDIA files. What goes in the installer: src-tauri/release.json. A folder named `data` beside the program makes it the USB version: everything is kept there
+- Phone remote: remote.rs is a small web server (std only) that runs while the operator has it on; it sends phone.html and what is shown as text, and hands Next, Back and Black to the operator window as the event "remote". Everything needs the key from the code (qr.ts, PhoneRemote.svelte)
+- Safety: safe.rs copies every library once a day to backups/ (10 days), puts back the copy when one is damaged (the damaged file is kept), and stops a second Celer on the same folder; the webview's storage (services, themes, settings) is copied to settings.json (store.ts). Test releases on a copy of the USB folder, so nobody's own songs are touched
 - Listening: ui/src/listen.ts cuts the microphone into phrases, and looks at the unfinished one every 0.7 s → `transcribe` → `detect` (spoken.rs for references, `Bible::quoted` for quotations) → Listen.svelte (the Listening column) → `add_line` (sermons.rs) keeps each phrase in sermons.sqlite, never the sound
 - Later: GStreamer (`gstreamer-rs`) for streaming with NVIDIA NVENC (`nvh264enc`); a local text model (GGUF from Hugging Face)/Gemini over HTTP via `reqwest`
 - Target PC: Windows 11, NVIDIA RTX 3050 6 GB
@@ -30,7 +32,7 @@ The team is new to Rust: keep Rust simple and readable, no clever generics or ma
 1. Bible engine + operator UI + Live/Stage outputs  ← current
 2. Whisper verse detection (the operator approves, or switches to Auto)
 3. GStreamer streaming engine: cameras + Stream output → NVENC → RTMP
-4. Phone remote, Twi speech recognition (songs and media libraries are already in, built early on request)
+4. Twi speech recognition (the phone remote and the songs and media libraries are already in, built early on request)
 
 ## Rules
 - Icons come only from Hugeicons (https://hugeicons.com/icons, free set, MIT): ui/src/icons.ts

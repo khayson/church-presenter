@@ -13,7 +13,8 @@ import './app.css'
 import Operator from './Operator.svelte'
 import Live from './Live.svelte'
 import Stage from './Stage.svelte'
-import { moveDrive } from './store'
+import { message } from '@tauri-apps/plugin-dialog'
+import { bringBack, keepCopy, moveDrive } from './store'
 import type { Song } from './types'
 
 // All windows load this page; the window label (set in Rust) picks the view.
@@ -21,6 +22,7 @@ const views = { live: Live, stage: Stage }
 const view = views[getCurrentWindow().label as keyof typeof views] ?? Operator
 
 if (view === Operator) {
+  bringBack(await invoke<string | null>('kept_settings').catch(() => null))
   const moved = moveDrive(await invoke<string | null>('usb_drive').catch(() => null)) // before anything saved is read
   // The slide library has paths of pictures too.
   if (moved) for (const song of await invoke<Song[]>('list_songs', { kind: 'design', query: '' }))
@@ -28,3 +30,8 @@ if (view === Operator) {
 }
 
 export default mount(view, { target: document.getElementById('app')! })
+
+if (view === Operator) {
+  keepCopy((contents) => invoke('keep_settings', { contents }))
+  for (const note of await invoke<string[]>('start_notes')) await message(note, { title: 'Celer', kind: 'warning' })
+}

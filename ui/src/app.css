@@ -154,6 +154,10 @@ h2 { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; 
 .popover:popover-open { display: grid; gap: 12px; }
 .popover label { display: grid; gap: 4px; }
 .popover .buttons { justify-content: flex-end; }
+.popover { max-height: calc(100vh - 76px); overflow: auto; }
+.phone svg { width: min(15rem, 34vh); max-width: 100%; justify-self: center; border-radius: 10px; }
+.address { user-select: all; overflow-wrap: anywhere; } strong.address { font-size: 18px; }
+.outputs .popover button { min-height: 40px; }
 
 /* Schedule: the number is red while the item is live. */
 .list { flex: 1; min-height: 0; overflow-y: auto; }
@@ -694,3 +698,10 @@ button.lamp { border: 0; } button.lamp:hover:not(:disabled) { background: var(--
 .window-buttons button { width: 46px; min-height: 0; padding: 0; justify-content: center; border-radius: 0; background: none; color: var(--muted); }
 .window-buttons button:hover { background: var(--hover); color: var(--text); }
 .window-buttons button:last-child:hover { background: #fff; color: #000; }
+
+/* A small window: the close button must stay in reach whatever is in the top row. */
+@media (max-width: 1000px) {
+  .topbar .outputs kbd { display: none; }
+  .topbar .lamp, .topbar .outputs > button { padding: 0 10px; }
+  .topbar .lamp { display: block; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+}

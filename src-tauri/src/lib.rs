@@ -1,6 +1,8 @@
 mod bible;
 mod easyworship;
 mod reference;
+mod remote;
+mod safe;
 mod sermons;
 mod topics;
 mod songs;
@@ -8,12 +10,13 @@ mod speech;
 mod spoken;
 
 use bible::{add_second, Bible, Verse};
+use remote::Remote;
 use serde::{Deserialize, Serialize};
 use sermons::{Line, Sermon, Sermons};
 use songs::{Song, Songs};
 use speech::Speech;
 use spoken::Place;
-use std::{fs, path::{Path, PathBuf}, sync::Mutex, time::{SystemTime, UNIX_EPOCH}};
+use std::{fs, net::Ipv4Addr, path::{Path, PathBuf}, sync::Mutex, time::{SystemTime, UNIX_EPOCH}};
 use tauri::{ipc::{InvokeBody, Request}, path::BaseDirectory, AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 /// The two windows the congregation and the stage see.
@@ -72,6 +75,10 @@ struct AppState {
     sermons: Mutex<Sermons>,
     output: Mutex<Output>,
     speech: Mutex<Option<Speech>>, // running only while the operator listens
+    remote: Mutex<Option<Remote>>, // running only while phones may change the slides
+    data: PathBuf, // the folder of the libraries
+    notes: Mutex<Vec<String>>, // what was repaired at the start, for the operator
+    _lock: fs::File, // held for as long as the app runs (see safe.rs)
 }
 
 #[derive(Serialize)]
@@ -177,7 +184,49 @@ fn adjacent(verse: Verse, forward: bool, state: State<AppState>) -> Result<Optio
 #[tauri::command]
 fn set_output(output: Output, state: State<AppState>, app: AppHandle) -> Result<(), String> {
     *state.output.lock().unwrap() = output.clone();
+    if let Some(remote) = &*state.remote.lock().unwrap() {
+        remote.update(for_phones(&output));
+    }
     app.emit("output", output).map_err(|e| e.to_string())
+}
+
+/// What the phones show (phone.html): names and words, never a look or a file's folder.
+fn for_phones(output: &Output) -> String {
+    let words = |slide: &Slide| {
+        let title = [&slide.label, &Some(slide.caption.clone())].into_iter().flatten().filter(|t| !t.is_empty()).cloned().collect::<Vec<_>>().join(", ");
+        let file = || slide.media.as_ref().and_then(|m| Path::new(m).file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let mut text = if slide.text.is_empty() { file() } else { slide.text.clone() };
+        if let Some(also) = &slide.also {
+            text = format!("{text}\n\n{also}");
+        }
+        serde_json::json!({ "title": title, "text": text })
+    };
+    let cover = if output.black { Some("Black") } else { output.logo.as_ref().map(|_| "Logo") };
+    serde_json::json!({ "now": output.slide.as_ref().map(words), "next": output.next.as_ref().map(words), "black": output.black, "cover": cover }).to_string()
+}
+
+/// Lets phones on the church's Wi-Fi join. Gives back the addresses for the code, the likeliest first.
+#[tauri::command]
+fn start_remote(key: String, state: State<AppState>, app: AppHandle) -> Result<Vec<String>, String> {
+    stop_remote(state.clone());
+    let remote = Remote::start(Ipv4Addr::UNSPECIFIED.into(), key, move |what| {
+        let _ = app.emit_to("main", "remote", what); // the operator window does it, as if a key was pressed there
+    })?;
+    remote.update(for_phones(&state.output.lock().unwrap()));
+    let addresses = remote.addresses();
+    *state.remote.lock().unwrap() = Some(remote);
+    Ok(addresses)
+}
+
+#[tauri::command]
+fn stop_remote(state: State<AppState>) {
+    let old = state.remote.lock().unwrap().take(); // the lock is free again before the phones are let go
+    drop(old);
+}
+
+#[tauri::command]
+fn remote_phones(state: State<AppState>) -> usize {
+    state.remote.lock().unwrap().as_ref().map_or(0, Remote::phones)
 }
 
 /// Lets a freshly opened Live or Stage window catch up with the current state.
@@ -241,10 +290,31 @@ fn place_output(output: String, to: String, app: AppHandle) -> Result<(), String
 /// Saves a schedule file. It is written next to the old one first, so a crash halfway can't destroy the old schedule.
 #[tauri::command]
 fn write_text(path: String, contents: String) -> Result<(), String> {
+    save_whole(&path, &contents)
+}
+
+fn save_whole(path: &str, contents: &str) -> Result<(), String> {
     let half_written = format!("{path}.saving");
     fs::write(&half_written, contents)
-        .and_then(|_| fs::rename(&half_written, &path))
+        .and_then(|_| fs::rename(&half_written, path))
         .map_err(|e| format!("Could not save {path}: {e}"))
+}
+
+/// What was repaired when the app started. Told once.
+#[tauri::command]
+fn start_notes(state: State<AppState>) -> Vec<String> {
+    std::mem::take(&mut *state.notes.lock().unwrap())
+}
+
+/// A copy of what the browser part keeps: the services, themes and settings (keepCopy in ui/src/store.ts).
+#[tauri::command]
+fn keep_settings(contents: String, state: State<AppState>) -> Result<(), String> {
+    save_whole(&state.data.join("settings.json").to_string_lossy(), &contents)
+}
+
+#[tauri::command]
+fn kept_settings(state: State<AppState>) -> Option<String> {
+    fs::read_to_string(state.data.join("settings.json")).ok()
 }
 
 #[tauri::command]
@@ -408,13 +478,16 @@ fn usb_drive() -> Option<String> {
     usb_data()?.to_str()?.get(..2).map(String::from)
 }
 
-/// Opens every Bible file in the folder, English first.
-fn open_bibles(folder: &Path) -> Result<Vec<Bible>, String> {
+/// Opens every Bible file in the folder, English first. A damaged one is left out and noted, so the others still work.
+fn open_bibles(folder: &Path, notes: &mut Vec<String>) -> Result<Vec<Bible>, String> {
     let entries = fs::read_dir(folder).map_err(|e| format!("cannot read {}: {e}", folder.display()))?;
     let mut bibles = Vec::new();
     // flatten skips entries that can't be read
     for path in entries.flatten().map(|entry| entry.path()).filter(|p| p.extension().is_some_and(|e| e == "sqlite")) {
-        bibles.push(Bible::open(&path).map_err(|e| format!("cannot open {}: {e} (run the scripts/build_*.py that makes it)", path.display()))?);
+        match Bible::open(&path) {
+            Ok(bible) => bibles.push(bible),
+            Err(e) => notes.push(format!("One Bible can't be opened: {} ({e}). Install Celer again to get it back.", path.display())),
+        }
     }
     if bibles.is_empty() {
         return Err(format!("no Bibles in {} (run scripts/build_kjv.py, scripts/build_english.py and scripts/build_twi.py)", folder.display()));
@@ -427,40 +500,59 @@ fn open_bibles(folder: &Path) -> Result<Vec<Bible>, String> {
 // must use the same browser arguments, so tauri.conf.json sets the same string for the operator window.
 const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required";
 
+/// Opens the files and the windows.
+fn open_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    let mut notes = Vec::new();
+    let bibles = open_bibles(&app.path().resolve("bibles", BaseDirectory::Resource)?, &mut notes)?;
+    let usb = usb_data();
+    // Songs, texts and transcripts. The browser part keeps the schedule, themes and settings in its own folder.
+    let data = match &usb { Some(folder) => folder.clone(), None => app.path().app_data_dir()? };
+    let browser = match &usb { Some(folder) => folder.join("browser"), None => app.path().app_local_data_dir()? };
+    fs::create_dir_all(&data).map_err(|e| format!("Celer can't use the folder {}: {e}", data.display()))?;
+    let Some(lock) = safe::take(&data).map_err(|e| format!("Celer can't use the folder {}: {e}", data.display()))? else {
+        if !safe::show_open_one() {
+            safe::tell("Celer is already open, or still closing. Look for it on the taskbar, or try again in a moment.");
+        }
+        std::process::exit(0);
+    };
+    for (name, called) in [("songs", "Your songs"), ("texts", "Your texts"), ("designs", "Your slides"), ("sermons", "The transcripts")] {
+        notes.extend(safe::look_after(&data, name, called)?); // nothing is added when all is well
+    }
+    let songs = Songs::open(&data.join("songs.sqlite"))
+        .map_err(|e| format!("cannot open the song library in {}: {e}", data.display()))?;
+    let texts = Songs::open(&data.join("texts.sqlite"))
+        .map_err(|e| format!("cannot open the text library in {}: {e}", data.display()))?;
+    let designs = Songs::open(&data.join("designs.sqlite"))
+        .map_err(|e| format!("cannot open the slide library in {}: {e}", data.display()))?;
+    let sermons = Sermons::open(&data.join("sermons.sqlite"))
+        .map_err(|e| format!("cannot open the transcripts in {}: {e}", data.display()))?;
+    app.manage(AppState { _lock: lock, notes: Mutex::new(notes), data, bibles: Mutex::new(bibles), songs: Mutex::new(songs), texts: Mutex::new(texts), designs: Mutex::new(designs), sermons: Mutex::new(sermons), output: Mutex::new(Output::default()), speech: Mutex::new(None), remote: Mutex::new(None) });
+
+    // Both outputs start hidden; the operator window places them (place_output) once it knows the saved choice.
+    for (label, title) in OUTPUTS {
+        WebviewWindowBuilder::new(app, label, WebviewUrl::default())
+            .title(title)
+            .inner_size(960.0, 540.0) // the size when shown "In a window"
+            .additional_browser_args(BROWSER_ARGS)
+            .data_directory(browser.clone()) // must be the same for every window
+            .visible(false)
+            .build()?;
+    }
+    // The operator window comes last ("create": false in tauri.conf.json), because its page uses everything above.
+    let main = WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?.data_directory(browser).build()?;
+    main.maximize()?; // "maximized" in tauri.conf.json does nothing for a window without the title bar of Windows
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
-            let bibles = open_bibles(&app.path().resolve("bibles", BaseDirectory::Resource)?)?;
-            let usb = usb_data();
-            // Songs, texts and transcripts. The browser part keeps the schedule, themes and settings in its own folder.
-            let data = match &usb { Some(folder) => folder.clone(), None => app.path().app_data_dir()? };
-            let browser = match &usb { Some(folder) => folder.join("browser"), None => app.path().app_local_data_dir()? };
-            fs::create_dir_all(&data)?;
-            let songs = Songs::open(&data.join("songs.sqlite"))
-                .map_err(|e| format!("cannot open the song library in {}: {e}", data.display()))?;
-            let texts = Songs::open(&data.join("texts.sqlite"))
-                .map_err(|e| format!("cannot open the text library in {}: {e}", data.display()))?;
-            let designs = Songs::open(&data.join("designs.sqlite"))
-                .map_err(|e| format!("cannot open the slide library in {}: {e}", data.display()))?;
-            let sermons = Sermons::open(&data.join("sermons.sqlite"))
-                .map_err(|e| format!("cannot open the transcripts in {}: {e}", data.display()))?;
-            app.manage(AppState { bibles: Mutex::new(bibles), songs: Mutex::new(songs), texts: Mutex::new(texts), designs: Mutex::new(designs), sermons: Mutex::new(sermons), output: Mutex::new(Output::default()), speech: Mutex::new(None) });
-
-            // Both outputs start hidden; the operator window places them (place_output) once it knows the saved choice.
-            for (label, title) in OUTPUTS {
-                WebviewWindowBuilder::new(app, label, WebviewUrl::default())
-                    .title(title)
-                    .inner_size(960.0, 540.0) // the size when shown "In a window"
-                    .additional_browser_args(BROWSER_ARGS)
-                    .data_directory(browser.clone()) // must be the same for every window
-                    .visible(false)
-                    .build()?;
+            if let Err(e) = open_app(app) {
+                safe::tell(&format!("Celer could not open.\n\n{e}"));
+                std::process::exit(1);
             }
-            // The operator window comes last ("create": false in tauri.conf.json), because its page uses everything above.
-            let main = WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?.data_directory(browser).build()?;
-            main.maximize()?; // "maximized" in tauri.conf.json does nothing for a window without the title bar of Windows
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -478,7 +570,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             search, bibles, books, adjacent, set_output, get_output, screens, place_output, write_text, read_schedule,
             list_songs, save_song, delete_song, import_easyworship, start_speech, stop_speech, transcribe, detect,
-            add_line, list_sermons, sermon_lines, rename_sermon, correct_sermon, delete_sermon, usb_drive
+            add_line, list_sermons, sermon_lines, rename_sermon, correct_sermon, delete_sermon, usb_drive,
+            start_remote, stop_remote, remote_phones, start_notes, keep_settings, kept_settings
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
