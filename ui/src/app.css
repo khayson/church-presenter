@@ -331,8 +331,8 @@ input[type='color'] { width: 64px; height: 36px; padding: 2px; background: var(-
 svg.part * { pointer-events: none; } /* a click counts for the whole drawing */
 /* Slide designs for words that are there already: in the middle, because it is opened from several places. */
 .middle:popover-open { position-area: none; inset: 0; margin: auto; }
-.layouts .bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; }
-.layouts .bar h2 { flex: 1; margin: 0; }
+.layouts .bar { position: sticky; top: -16px; z-index: 1; grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: -16px 0 0; padding: 16px 0 8px; background: var(--panel); }
+.layouts .bar h2 { margin: 0; }
 .preview .head { align-items: center; }
 .preview .head button { min-height: 32px; padding: 0 10px; }
 .correct, .correct label { display: grid; gap: 4px; }

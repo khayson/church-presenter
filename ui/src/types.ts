@@ -6,8 +6,8 @@ export type Also = { bible: string; book_name: string; text: string } // the sam
 // theme: its own look, or null for the theme chosen for its kind. Announcements are kept the same way as songs.
 export type Song = { id: number; title: string; lyrics: string; theme: number | null }
 // also is the same words in a second language; caption is shown on the screen under the text; label is for the operator and stage only ("Chorus"); media is a file path;
-// design is a slide laid out by hand, whose words are in text too.
-export type Slide = { text: string; caption: string; also?: string; label?: string; media?: string; design?: Design }
+// design is a slide laid out by hand, whose words are in text too; look is the name of the theme only this slide has.
+export type Slide = { text: string; caption: string; also?: string; label?: string; media?: string; design?: Design; look?: string }
 // How slides look on the projector; the fields are explained on the Rust `Theme`. size = largest text size, in % of the screen's width.
 export type Theme = {
   id: number; name: string; font: string; weight: number; size: number; color: string
@@ -49,6 +49,23 @@ export function blocks(body: string) {
   return found
 }
 
+// A first line "[design: Harvest]" gives one slide a look of its own. In the words, so it stays with them when slides are moved, cut or copied.
+const LOOK = /^\[design: (.+)\][^\S\n]*(?:\n|$)/i
+export function lookIn(block: string): { look?: string; text: string } {
+  const found = block.match(LOOK)
+  return found ? { look: found[1], text: block.slice(found[0].length).trim() } : { text: block }
+}
+
+// The words with another look for one slide, or, when at is null, with no slide that has its own.
+export function setLook(words: string, at: number | null, look: string | null): string {
+  // From the last slide to the first, so the places of the others stay right.
+  return blocks(words).reduceRight((all, b, i) => {
+    if (at !== null && i !== at) return all
+    return all.slice(0, b.start) + (look ? `[design: ${look}]\n` : '') + lookIn(b.text).text + all.slice(b.end)
+  }, words)
+}
+export const themeFor = (slide: Slide | undefined, themes: Theme[], other: Theme | null) => themes.find((t) => t.name === slide?.look) ?? other
+
 const ownTheme = (song: Song) => (song.theme === null ? {} : { theme: song.theme })
 
 // A last line that starts with a long dash says where the words are from. It is shown small under them.
@@ -59,7 +76,10 @@ export function captionOf(slide: string): { text: string; caption: string } | nu
 
 // An announcement, sermon points or any other typed text.
 export function textItem(text: Song): Item {
-  const slides = blocks(text.lyrics).map((b) => captionOf(b.text) ?? { text: b.text, caption: '' })
+  const slides = blocks(text.lyrics).map((b): Slide => {
+    const { look, text } = lookIn(b.text)
+    return { ...(captionOf(text) ?? { text, caption: '' }), ...(look && { look }) }
+  })
   return { kind: 'text', title: text.title.trim() || 'Announcement', slides, song: text.id, ...ownTheme(text) }
 }
 
@@ -73,11 +93,12 @@ const isNamed = (block: string) => {
 
 // A song: a section name on its own first line becomes the slide's label.
 export function songItem(song: Song): Item {
-  const slides = blocks(song.lyrics).map(({ text: block }): Slide => {
+  const slides = blocks(song.lyrics).map((b): Slide => {
+    const { look, text: block } = lookIn(b.text)
     const [first, ...rest] = block.split('\n')
     const named = isNamed(block)
     const label = named ? first.trim().replace(/^\[|\]$|:$/g, '').trim() : undefined
-    return { text: named ? rest.join('\n').trim() : block, caption: '', label }
+    return { text: named ? rest.join('\n').trim() : block, caption: '', label, ...(look && { look }) }
   })
   return { kind: 'song', title: song.title.trim() || 'Untitled song', slides, song: song.id, ...ownTheme(song) }
 }
@@ -86,9 +107,10 @@ export const writtenItem = (kind: Written, song: Song) => (kind === 'song' ? son
 
 // The Verse, Chorus and Bridge buttons: names the slide the cursor is in, or starts the next slide when it already has a name.
 export function nameSlide(lyrics: string, cursor: number, section: string): { at: number; insert: string } {
-  const all = blocks(lyrics)
+  // A slide's name goes under the line with its design.
+  const all = blocks(lyrics).map((b) => ({ ...b, own: lookIn(b.text) })).map((b) => ({ start: b.own.look ? b.end - b.own.text.length : b.start, end: b.end, text: b.own.text, from: b.start }))
   const name = section === 'Verse' ? `Verse ${all.filter((b) => /^\[?\s*verse/i.test(b.text) && isNamed(b.text)).length + 1}` : section
-  const here = all.find((b) => b.start <= cursor && cursor <= b.end)
+  const here = all.find((b) => b.from <= cursor && cursor <= b.end)
   if (here && !isNamed(here.text) && !SECTION.test(here.text)) return { at: here.start, insert: name + '\n' }
   const at = here?.end ?? cursor
   const before = lyrics.slice(0, at)
@@ -96,14 +118,15 @@ export function nameSlide(lyrics: string, cursor: number, section: string): { at
   return { at, insert: gap + name + '\n' }
 }
 
-// Cuts slides that have more than `most` lines; every part of a named section keeps its name.
+// Cuts slides that have more than `most` lines; every part keeps the design and the name of its section.
 export function splitSlides(kind: Written, words: string, most: number): string {
-  return blocks(words).flatMap(({ text }) => {
-    if (kind === 'text' && captionOf(text)) return [text] // a verse stays whole, with its reference
+  return blocks(words).flatMap((b) => {
+    const { look, text } = lookIn(b.text)
+    if (kind === 'text' && captionOf(text)) return [b.text] // a verse stays whole, with its reference
     const lines = text.split('\n')
     const name = kind === 'song' && isNamed(text) ? [lines.shift()!] : []
     const parts: string[] = []
-    for (let i = 0; i < lines.length; i += most) parts.push([...name, ...lines.slice(i, i + most)].join('\n'))
+    for (let i = 0; i < lines.length; i += most) parts.push([...(look ? [`[design: ${look}]`] : []), ...name, ...lines.slice(i, i + most)].join('\n'))
     return parts
   }).join('\n\n')
 }

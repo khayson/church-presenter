@@ -1,9 +1,30 @@
 // Run with `npm test` (Node runs TypeScript directly).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { blocks, nameSlide, splitSlides, songItem, textItem, mediaItem, isVideo, scriptureItem, fit, parseSchedule, scheduleText, placement } from '../src/types.ts'
+import { blocks, nameSlide, setLook, themeFor, splitSlides, songItem, textItem, mediaItem, isVideo, scriptureItem, fit, parseSchedule, scheduleText, placement } from '../src/types.ts'
 
 const words = (title: string, lyrics: string, id = 0) => ({ id, title, lyrics, theme: null })
+
+test('slides of one song can have designs of their own', () => {
+  const plain = 'Verse 1\nAmazing grace\n\nChorus\nMy chains\nare gone'
+  const one = setLook(plain, 1, 'Harvest')
+  assert.equal(one, 'Verse 1\nAmazing grace\n\n[design: Harvest]\nChorus\nMy chains\nare gone')
+  const { slides } = songItem(words('x', one))
+  assert.deepEqual(slides.map((s) => [s.look, s.label, s.text]), [[undefined, 'Verse 1', 'Amazing grace'], ['Harvest', 'Chorus', 'My chains\nare gone']])
+  assert.equal(setLook(setLook(one, 0, 'Easter'), 1, 'Name [2]').match(/design/g)!.length, 2)
+  assert.equal(songItem(words('x', setLook(plain, 1, 'Name [2]'))).slides[1].look, 'Name [2]')
+  assert.equal(setLook(one, 1, null), plain)
+  assert.equal(setLook(setLook(one, 0, 'Easter'), null, null), plain)
+  assert.equal(splitSlides('song', one, 1).split('[design: Harvest]\nChorus\n').length, 3) // both halves keep it
+  // The name goes under the design, wherever in the slide the cursor is.
+  const { at, insert } = nameSlide('[design: Harvest]\nMy chains', 3, 'Chorus')
+  assert.deepEqual([at, insert], [18, 'Chorus\n'])
+  const text = textItem(words('x', '[design: Sermon]\nSo then faith\n— Romans 10:17'))
+  assert.deepEqual(text.slides, [{ text: 'So then faith', caption: 'Romans 10:17', look: 'Sermon' }])
+  const theme = (name: string) => ({ name }) as Parameters<typeof themeFor>[1][0]
+  assert.equal(themeFor(slides[1], [theme('Harvest')], null)?.name, 'Harvest')
+  assert.equal(themeFor(slides[1], [], theme('Other'))?.name, 'Other') // the theme was deleted
+})
 
 test('a verse in two languages has both texts and both names', () => {
   const v = { book: 43, book_name: 'John', chapter: 3, verse: 16, text: 'For God' }

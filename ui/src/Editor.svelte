@@ -6,14 +6,14 @@
   import { copyTitle, readFile, slidesFrom, withVerses, type Found } from './notes'
   import Screen from './Screen.svelte'
   import { load } from './store'
-  import { blocks, fit, ref, nameSlide, splitSlides, writtenItem, type Item, type Slide, type Song, type Theme, type Verse, type Written } from './types'
+  import { blocks, fit, ref, nameSlide, setLook, splitSlides, themeFor, writtenItem, type Item, type Slide, type Song, type Theme, type Verse, type Written } from './types'
 
   // Where songs and texts are written. It takes the schedule's place, so everything that runs the service stays in reach,
   // and it saves by itself, so the operator can leave it at any moment.
   // onsaved gets the item as it is now, the title it had, and the song this editor was opened with; themeOf says which theme it will use; scheduled, whether it is in the schedule.
   let { kind: openedKind, song: openedSong, themes, themeOf, scheduled, onshow, onsaved, oncopy, ondesign, ondress, onschedule, ondeleted, onclose }: {
     kind: Written; song: Song; themes: Theme[]; themeOf: (item: Item) => Theme | null; scheduled: boolean
-    oncopy: (song: Song) => void; ondesign: (song: Song) => void; ondress: (slide: Slide, use: (theme: number | null) => void) => void; onschedule: (item: Item) => void
+    oncopy: (song: Song) => void; ondesign: (song: Song) => void; ondress: (slides: Slide[], at: number, use: (theme: number | null, slide: number | null) => void) => void; onschedule: (item: Item) => void
     onshow: (item: Item, at: number) => void; onsaved: (item: Item, was: string, opened: Song) => void; ondeleted: () => void; onclose: () => void
   } = $props()
 
@@ -44,8 +44,14 @@
   onDestroy(() => keeper.close())
 
   // Also called from Preview, when the one shown there is open here.
-  export function useTheme(id: number | null) {
-    song.theme = id
+  // slide: only for that one, or null for all of them, also those that had a design of their own.
+  export function useTheme(id: number | null, slide: number | null) {
+    if (slide === null) song.theme = id
+    const words = setLook(song.lyrics, slide, slide === null ? null : (themes.find((t) => t.id === id)?.name ?? null))
+    if (words !== song.lyrics) {
+      if (box.offsetParent) put(0, song.lyrics.length, words) // can be undone with Ctrl+Z; not while the editor is out of sight
+      else song.lyrics = words
+    }
     change()
   }
 
@@ -141,7 +147,7 @@
   const scheduleIt = async () => { await keeper.keep(); onschedule(numbered()) }
   const copy = async () => { await keeper.keep(); oncopy({ ...$state.snapshot(song), id: 0, title: copyTitle(title) }) }
   // The same words as slides that can be decorated. This text stays as it is.
-  const design = () => ondesign({ id: 0, title, lyrics: pack(item.slides.map((s) => designFrom(s, theme, fit))), theme: null })
+  const design = () => ondesign({ id: 0, title, lyrics: pack(item.slides.map((s) => designFrom(s, themeFor(s, themes, theme), fit))), theme: null })
 
   async function preview() {
     await keeper.keep() // a new song first gets its number, so Preview follows what is typed next
@@ -176,7 +182,7 @@
       <option value={null}>Same theme as other {kind}s</option>
       {#each themes as t (t.id)}<option value={t.id}>{t.name}</option>{/each}
     </select>
-    <button onclick={() => ondress(item.slides[at] ?? { text: title || 'Your words', caption: '' }, useTheme)} title="Shows these words in one of the ready-made slides, or in one of yours">Slide design</button>
+    <button onclick={() => ondress(item.slides.length ? item.slides : [{ text: title || 'Your words', caption: '' }], at, useTheme)} title="Shows these words in one of the ready-made slides, or in one of yours">Slide design</button>
   </div>
   <div class="edit-bar">
     {#if kind === 'song'}
@@ -204,9 +210,9 @@
     <ol class="tiles" aria-label="Slides">
       {#each item.slides as s, i}
         <li><button class="mini" class:here={i === at} aria-current={i === at} {@attach follow(i === at)} onclick={() => goTo(i)}>
-          <Screen slide={s} {theme} />
+          <Screen slide={s} theme={themeFor(s, themes, theme)} />
           <span class="strip"><span class="grow">{s.label ?? i + 1}</span>
-            {#if fit(s.text, theme?.size) < 3}<span title="So much text on one slide is hard to read from the back">Small letters</span>{/if}</span>
+            {#if fit(s.text, themeFor(s, themes, theme)?.size) < 3}<span title="So much text on one slide is hard to read from the back">Small letters</span>{/if}</span>
         </button></li>
       {:else}
         <li class="empty">The slides appear here as you type.</li>

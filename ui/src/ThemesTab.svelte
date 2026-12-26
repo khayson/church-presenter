@@ -34,7 +34,7 @@
 
 <div class="themes">
   <ul class="tiles" aria-label="Themes">
-    <li><button onclick={() => designs.open(sample, (look) => { if (look) picked = themeWith(themes, look) })}>Add from a slide design</button></li>
+    <li><button onclick={() => designs.open([sample], 0, (look) => { if (look) picked = themeWith(themes, look) })}>Add from a slide design</button></li>
     {#each themes as t (t.id)}
       {@const uses = kinds.filter(([kind]) => themeFor[kind] === t.id).map(([, name]) => name)}
       <li>

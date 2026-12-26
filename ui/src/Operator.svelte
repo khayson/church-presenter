@@ -21,7 +21,7 @@
   import { load, save } from './store'
   import { DEFAULT_FOR, STARTERS, themeWith, withPhotoThemes, type ThemeFor } from './themes'
   import {
-    fileName, isVideo, parseSchedule, placement, scheduleText, verseSlide, writtenItem,
+    fileName, isVideo, parseSchedule, placement, scheduleText, setLook, themeFor as slideTheme, verseSlide, writtenItem,
     type Item, type Output, type Placement, type ScreenInfo, type Slide, type Song, type Theme, type Verse, type Written,
   } from './types'
 
@@ -62,7 +62,10 @@
   const themeOf = (item: Item | null) => !item || item.kind === 'media' || item.kind === 'design' ? null
     : themes.find((t) => t.id === item.theme) ?? themes.find((t) => t.id === themeFor[item.kind as keyof ThemeFor]) ?? themes[0]
   // Live keeps the look it went live with, so editing a theme mid-service changes nothing on the projector.
-  let liveTheme: Theme | null = $state.raw(null)
+  let liveItemTheme: Theme | null = $state.raw(null)
+  let liveThemes: Theme[] = $state.raw([]) // of the slides that have a design of their own
+  const liveLook = (slide: Slide | undefined) => slideTheme(slide, liveThemes, liveItemTheme)
+  const liveTheme = $derived(liveLook((live as Item | null)?.slides[liveAt]))
 
   // Which screen each output is on. Only choices the operator made are saved; the rest follow the connected screens.
   let screens: ScreenInfo[] = $state.raw([])
@@ -147,7 +150,7 @@
     return all.find((s) => s.id === item.song && s.title.trim() === item.title) ?? {
       id: 0, title: item.title, theme: item.theme ?? null,
       lyrics: item.kind === 'design' ? pack(item.slides.flatMap((s) => (s.design ? [s.design] : [])))
-        : item.slides.map((s) => [s.label, s.text, s.caption && `— ${s.caption}`].filter(Boolean).join('\n')).join('\n\n'),
+        : item.slides.map((s) => [s.look && `[design: ${s.look}]`, s.label, s.text, s.caption && `— ${s.caption}`].filter(Boolean).join('\n')).join('\n\n'),
     }
   }
 
@@ -164,15 +167,26 @@
   }
 
   // Asks for a slide design for some words, and hands on the number of its theme.
-  const dress = (slide: Slide, use: (theme: number | null) => void) => designs.open(slide, (look) => use(look && themeWith(themes, look)))
+  const dress = (slides: Slide[], at: number, use: (theme: number | null, slide: number | null) => unknown) =>
+    designs.open(slides, at, async (look, slide) => {
+      const id = look && themeWith(themes, look)
+      await use(id, slide)
+      return themes.find((t) => t.id === id)?.name
+    })
 
   // A song or text keeps its design in the library; a passage only in this service.
-  async function dressPreview(theme: number | null) {
+  async function dressPreview(theme: number | null, slide: number | null) {
     const item = preview!
-    if (item.song && editing?.kind === item.kind && editingId === item.song) return editor?.useTheme(theme)
+    if (item.song && editing?.kind === item.kind && editingId === item.song) return editor?.useTheme(theme, slide)
+    const look = slide === null ? null : (themes.find((t) => t.id === theme)?.name ?? null)
     try {
-      const song = item.song ? { ...(await source(item)), theme } : null
-      if (!song?.id) return change({ theme: theme ?? undefined })
+      const song = item.song ? await source(item) : null
+      if (!song?.id) return change({
+        ...(slide === null && { theme: theme ?? undefined }),
+        slides: item.slides.map((s, i) => (slide === null || i === slide ? { ...s, look: look ?? undefined } : s)),
+      })
+      song.lyrics = setLook(song.lyrics, slide, look)
+      if (slide === null) song.theme = theme
       await invoke('save_song', { kind: item.kind, song })
       written(writtenItem(item.kind as Written, song), item.title, song)
     } catch (e) {
@@ -186,7 +200,8 @@
     shown = shown.filter((s) => !same(s, item))
     live = item
     liveAt = at
-    liveTheme = $state.snapshot(themeOf(item))
+    liveItemTheme = $state.snapshot(themeOf(item))
+    liveThemes = $state.snapshot(themes.filter((t) => item.slides.some((s) => s.look === t.name)))
     paused = false
   }
 
@@ -445,7 +460,7 @@
             <ol class="tiles" aria-label="Slides of what is live">
               {#each live.slides as s, i}
                 <li><button class="mini" class:active={i === liveAt} aria-current={i === liveAt} {@attach follow(i === liveAt)} onclick={() => (liveAt = i)}>
-                  <Screen small slide={s} theme={liveTheme} />
+                  <Screen small slide={s} theme={liveLook(s)} />
                   <span class="strip"><span class="grow">{s.label || s.caption || fileName(s.media ?? '')}</span></span>
                 </button></li>
               {/each}
@@ -495,11 +510,11 @@
           <header class="head"><h2 id="prev-h">Preview</h2><span class="item-title grow">{preview?.title ?? ''}</span>
             {#if preview && preview.kind !== 'media'}
               <button aria-pressed={correcting} onclick={editPreview} title={preview.kind === 'scripture' ? 'Change the words of this verse, for this service' : 'Change the words'}><Icon name="edit" size={16} />Edit</button>
-              {#if preview.kind !== 'design'}<button onclick={() => dress(preview!.slides[previewAt], dressPreview)} title="Show these words in one of the ready-made slides, or in one of yours"><Icon name="themes" size={16} />Design</button>{/if}
+              {#if preview.kind !== 'design'}<button onclick={() => dress(preview!.slides, previewAt, dressPreview)} title="Show these words in one of the ready-made slides, or in one of yours"><Icon name="themes" size={16} />Design</button>{/if}
             {/if}</header>
           {#if preview}
             <div class="scroll stagebox">
-              <Screen slide={preview.slides[previewAt]} theme={themeOf(preview)} />
+              <Screen slide={preview.slides[previewAt]} theme={slideTheme(preview.slides[previewAt], themes, themeOf(preview))} />
               {#if preview.slides.length > 1}
                 <div class="pager">
                   <button disabled={previewAt === 0} onclick={() => previewAt--} aria-label="Previous slide in Preview"><Icon name="prev" /></button>
@@ -548,7 +563,7 @@
             {/if}
           </div>
           {#if live?.slides[liveAt + 1]}
-            <div class="upnext"><span>Next</span><Screen slide={live.slides[liveAt + 1]} theme={liveTheme} /></div>
+            <div class="upnext"><span>Next</span><Screen slide={live.slides[liveAt + 1]} theme={liveLook(live.slides[liveAt + 1])} /></div>
           {/if}
         </div>
       </section>

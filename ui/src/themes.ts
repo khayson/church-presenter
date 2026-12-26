@@ -38,11 +38,13 @@ export function withPhotoThemes(themes: Theme[]): Theme[] {
 
 // The number of the theme with this look; it is added when there is none yet.
 export function themeWith(themes: Theme[], look: Omit<Theme, 'id'>): number {
-  const text = (t: Omit<Theme, 'id'>) => JSON.stringify({ ...t, id: 0 })
+  const text = (t: Omit<Theme, 'id'>) => JSON.stringify({ ...t, id: 0, name: '' })
   const there = themes.find((t) => text(t) === text(look))
   if (there) return there.id
   const id = Math.max(0, ...themes.map((t) => t.id)) + 1
-  themes.push({ ...look, id })
+  let name = look.name // one of its own, because a slide finds its design by name
+  for (let n = 2; themes.some((t) => t.name === name); n++) name = `${look.name} ${n}`
+  themes.push({ ...look, name, id })
   return id
 }
 
