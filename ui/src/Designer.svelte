@@ -1,14 +1,16 @@
 <script lang="ts">
   import { convertFileSrc, invoke } from '@tauri-apps/api/core'
   import { open } from '@tauri-apps/plugin-dialog'
-  import { flushSync, onDestroy, untrack } from 'svelte'
-  import { arrow, designFrom, handles, designItem, designSlide, HEIGHT, LAYOUTS, lineUp, newPicture, newShape, newText, pack, readable, resize, snap, turnTo, unpack, type Box, type Design, type Part } from './design'
+  import { flushSync, onDestroy, onMount, untrack } from 'svelte'
+  import { arrow, designFrom, handles, designItem, designSlide, HEIGHT, lineUp, newGraphic, newPicture, newShape, newText, pack, readable, resize, snap, turnTo, unpack, type Box, type Design, type Part } from './design'
   import Drawing, { placeOf, styleOf } from './Drawing.svelte'
+  import { GRAPHICS } from './graphics'
   import Icon from './Icon.svelte'
   import { Keeper } from './keeper.svelte'
   import { copyTitle, sunday } from './notes'
   import Screen from './Screen.svelte'
   import { load } from './store'
+  import { TEMPLATES } from './templates'
   import { FONTS, fontName } from './themes'
   import { fit, scriptureItem, type Item, type Song, type Verse } from './types'
 
@@ -21,7 +23,7 @@
   const opened = untrack(() => openedSong)
   let title = $state(opened.title)
   const kept = unpack(opened.lyrics)
-  let slides: Design[] = $state(kept.length ? kept : [LAYOUTS[1][1]()])
+  let slides: Design[] = $state(kept.length ? kept : [TEMPLATES[1].make()])
   let at = $state(0)
   let picked = $state(-1) // the part with the frame around it
   let typing = $state(false) // its words are being typed
@@ -31,7 +33,10 @@
   let canvas: HTMLElement
   let width = $state(0) // of the slide, in pixels
   let cursor = $state('') // while something is dragged
+  let newSlide: HTMLElement
   let layouts: HTMLElement
+  let graphics: HTMLElement
+  let choosing = $state('') // which of the two is open; their pictures are only drawn then
   let versePop: HTMLElement
   let reference = $state('')
   let verseError = $state('')
@@ -41,6 +46,7 @@
   const now = (): Song => ({ id: keeper.id, title: named(), lyrics: pack($state.snapshot(slides)), theme: null })
   const keeper = new Keeper('design', opened, now, (kept, was) => onsaved(designItem(kept), was, opened))
   onDestroy(() => keeper.close())
+  onMount(() => { if (!kept.length) layouts.showPopover({ source: newSlide }) }) // new slides start with choosing how the first one looks
 
   // Undo. Changes of the same thing shortly after each other, such as pulling a slider, are one step.
   let current = untrack(() => pack($state.snapshot(slides)))
@@ -100,6 +106,21 @@
   const ink = $derived(readable(slide.background))
   const addText = () => { add(newText({ x: 20, y: 22, w: 60, h: 8 }, 'Type here', { size: 5, weight: 700, color: ink, align: 'center', place: 'center' })); typing = true }
 
+  function addGraphic(name: string) {
+    const { group, size: [across, down], colors } = GRAPHICS[name], shape = down / across
+    graphics.hidePopover()
+    if (group === 'Signs' || across < 160) {
+      const w = Math.min(50, 26 / shape), h = w * shape
+      return add(newGraphic({ x: 50 - w / 2, y: (HEIGHT - h) / 2, w, h }, name, [...colors]))
+    }
+    const h = Math.min(HEIGHT, 100 * shape), part = newGraphic({ x: 0, y: HEIGHT - h, w: 100, h }, name, [...colors])
+    if (group !== 'Patterns' || h < HEIGHT) return add(part)
+    slide.parts.unshift(part) // one that fills the slide goes behind everything
+    pick(0)
+    changed()
+    canvas.focus()
+  }
+
   const pictures = [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif'] }]
   async function addPicture() {
     const path = await open({ title: 'Choose a picture', filters: pictures })
@@ -142,8 +163,9 @@
     pick(-1)
   }
   function insert(design: Design) {
-    slides.splice(at + 1, 0, design)
-    goTo(at + 1)
+    if (!kept.length && !keeper.id && !past.length) slides = [design] // in place of the one nobody has touched
+    else slides.splice(at + 1, 0, design)
+    goTo(Math.min(at + 1, slides.length - 1))
     changed()
   }
   function removeSlide() {
@@ -190,9 +212,11 @@
     canvas.focus()
     const under = document.elementsFromPoint(e.clientX, e.clientY).flatMap((el) => (el as HTMLElement).dataset?.i ?? []).map(Number)
     const handle = target.dataset.handle
+    const was = picked
     if (!handle && !under.includes(picked)) pick(under[0] ?? -1)
     typing = false
-    if (!part) return
+    // What fills the slide is only moved once it is chosen, or every missed click would shift the background.
+    if (!part || (was !== picked && part.w >= 100 && part.h >= HEIGHT)) { wasPicked = picked; return }
     drag = { x: e.clientX, y: e.clientY, from: { x: part.x, y: part.y, w: part.w, h: part.h, turn: part.turn }, handle, under, moved: false }
     canvas.setPointerCapture(e.pointerId)
     cursor = handle ? arrow(handle, part.turn) : 'move'
@@ -209,7 +233,7 @@
       return
     }
     if (drag.handle) {
-      Object.assign(part, round(resize(drag.from, drag.handle, dx, dy, e.shiftKey !== (part.type === 'picture'))))
+      Object.assign(part, round(resize(drag.from, drag.handle, dx, dy, e.shiftKey !== (part.type === 'picture' || (part.type === 'graphic' && GRAPHICS[part.name]?.fit === 'whole')))))
       return
     }
     const box = { ...drag.from, x: drag.from.x + dx, y: drag.from.y + dy }
@@ -300,7 +324,7 @@
   async function remove() { if (await keeper.remove(named())) ondeleted() }
 
   if (!opened.id && kept.length) keeper.change() // a copy, or slides made from a text, are kept at once
-  const nameOf = (p: Part) => (p.type === 'text' ? p.text.trim().split('\n')[0] || 'Empty text' : p.type === 'picture' ? 'Picture' : p.round ? 'Circle' : 'Rectangle')
+  const nameOf = (p: Part) => (p.type === 'text' ? p.text.trim().split('\n')[0] || 'Empty text' : p.type === 'picture' ? 'Picture' : p.type === 'graphic' ? p.name : p.round ? 'Circle' : 'Rectangle')
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions (only Ctrl+Z and Ctrl+Y) -->
@@ -315,22 +339,44 @@
   {#if keeper.error}<p class="error" role="alert">{keeper.error}</p>{/if}
 
   <div class="bench-top">
-    <button popovertarget="layouts"><Icon name="plus" />New slide</button>
+    <button popovertarget="layouts" bind:this={newSlide}><Icon name="plus" />New slide</button>
     <div class="buttons" role="group" aria-label="Put on the slide">
       <button onclick={addText}><Icon name="text" />Text</button>
       <button onclick={() => add(newShape({ x: 35, y: 18, w: 30, h: 20 }))}><Icon name="black" />Rectangle</button>
       <button onclick={() => add(newShape({ x: 40, y: 18, w: 20, h: 20 }, { round: true }))}><Icon name="circle" />Circle</button>
       <button onclick={() => add(newShape({ x: 25, y: HEIGHT / 2, w: 50, h: 0.5 }, { color: ink }))}><Icon name="line" />Line</button>
       <button onclick={addPicture}><Icon name="media" />Picture</button>
+      <button popovertarget="graphics"><Icon name="star" />Graphics</button>
       <button popovertarget="design-verse"><Icon name="scripture" />Verse</button>
     </div>
   </div>
-  <div id="layouts" class="popover layouts" popover bind:this={layouts}>
-    {#each LAYOUTS as [name, make]}
-      <button class="mini" onclick={() => { insert(make()); layouts.hidePopover() }}>
-        <Screen slide={designSlide(make())} /><span class="strip">{name}</span>
-      </button>
-    {/each}
+  <div id="layouts" class="popover layouts" aria-label="Ready-made slides" popover bind:this={layouts} ontoggle={(e) => (choosing = e.newState === 'open' ? 'layouts' : '')}>
+    {#if choosing === 'layouts'}
+      {#each new Set(TEMPLATES.map((t) => t.group)) as group}
+        <h3>{group}</h3>
+        {#each TEMPLATES.filter((t) => t.group === group) as { name, make }}
+          <button class="mini" onclick={() => { insert(make()); layouts.hidePopover() }}>
+            <Screen slide={designSlide(make())} /><span class="strip">{name}</span>
+          </button>
+        {/each}
+      {/each}
+    {/if}
+  </div>
+  <div id="graphics" class="popover layouts" aria-label="Graphics" popover bind:this={graphics} ontoggle={(e) => (choosing = e.newState === 'open' ? 'graphics' : '')}>
+    {#if choosing === 'graphics'}
+      {#each ['Signs', 'Patterns', 'Frames'] as group}
+        <h3>{group}</h3>
+        <div class="art" class:signs={group === 'Signs'}>
+          {#each Object.entries(GRAPHICS).filter(([, g]) => g.group === group) as [name, g]}
+            {@const w = Math.min(90, (46 * g.size[0]) / g.size[1])}
+            {@const h = (w * g.size[1]) / g.size[0]}
+            <button class="mini" onclick={() => addGraphic(name)}>
+              <Screen slide={designSlide({ background: '#4a4d52', picture: null, dim: 0, parts: [newGraphic({ x: 50 - w / 2, y: (HEIGHT - h) / 2, w, h }, name, g.colors)] })} /><span class="strip">{name}</span>
+            </button>
+          {/each}
+        </div>
+      {/each}
+    {/if}
   </div>
   <form id="design-verse" class="popover" popover bind:this={versePop} onsubmit={addVerse}>
     <label>Verse
@@ -398,6 +444,9 @@
           <h3>{part.round ? 'Circle' : 'Rectangle'}</h3>
           <label>Colour <input type="color" bind:value={part.color} /></label>
           {#if !part.round}<label>Round corners <input type="range" min="0" max="10" step="0.1" bind:value={part.corner} /></label>{/if}
+        {:else if part.type === 'graphic'}
+          <h3>{part.name}</h3>
+          {#each part.colors as _, i}<label>{part.colors.length > 1 ? `Colour ${i + 1}` : 'Colour'} <input type="color" bind:value={part.colors[i]} /></label>{/each}
         {:else}
           <h3>Picture</h3>
           <label class="check"><input type="checkbox" bind:checked={part.fill} />Fill the frame</label>

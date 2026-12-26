@@ -1,12 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { arrow, designFrom, designItem, handles, HEIGHT, LAYOUTS, lineUp, newShape, newText, pack, resize, snap, turnTo, unpack } from '../src/design.ts'
+import { arrow, designFrom, designItem, handles, HEIGHT, lineUp, newShape, newText, pack, resize, snap, turnTo, unpack } from '../src/design.ts'
+import { GRAPHICS } from '../src/graphics.ts'
+import { TEMPLATES } from '../src/templates.ts'
 import { fit, parseSchedule, scheduleText } from '../src/types.ts'
 
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} is not ${b}`)
 
 test('a design keeps everything, and its words are there for the stage and the lists', () => {
-  const slides = LAYOUTS.map(([, make]) => make())
+  const slides = TEMPLATES.map((t) => t.make())
   assert.deepEqual(unpack(pack(slides)), slides)
   const item = designItem({ id: 4, title: 'Harvest', lyrics: pack(slides), theme: null })
   assert.equal(item.slides.length, slides.length)
@@ -15,9 +17,16 @@ test('a design keeps everything, and its words are there for the stage and the l
   for (const broken of ['', 'x', '{}', '{"slides":[{}]}']) assert.deepEqual(unpack(broken), [])
 })
 
-test('every layout stays on the slide', () => {
-  for (const [name, make] of LAYOUTS) for (const p of make().parts)
-    assert.ok(p.x >= 0 && p.y >= 0 && p.x + p.w <= 100 && p.y + p.h <= HEIGHT, name)
+test('ready-made slides keep their words on the slide and only use graphics there are', () => {
+  for (const { name, make } of TEMPLATES) for (const p of make().parts) {
+    if (p.type === 'text') assert.ok(p.x >= 0 && p.y >= 0 && p.x + p.w <= 100 && p.y + p.h <= HEIGHT, name)
+    if (p.type === 'graphic') assert.equal(p.colors.length, GRAPHICS[p.name].colors.length, name)
+  }
+  assert.equal(new Set(TEMPLATES.map((t) => t.name)).size, TEMPLATES.length)
+})
+
+test('graphics have no ids and no broken numbers', () => {
+  for (const [name, g] of Object.entries(GRAPHICS)) assert.doesNotMatch(g.svg, /NaN|undefined| id=/, name)
 })
 
 test('a box is pulled into line with the slide and with other boxes', () => {

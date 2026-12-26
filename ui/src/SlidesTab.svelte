@@ -1,9 +1,10 @@
 <script lang="ts">
   import { invoke } from '@tauri-apps/api/core'
-  import { designItem, designSlide, LAYOUTS } from './design'
+  import { designItem, designSlide } from './design'
   import Icon from './Icon.svelte'
   import { sunday } from './notes'
   import Screen from './Screen.svelte'
+  import { TEMPLATES } from './templates'
   import type { Item, Song } from './types'
 
   // The library of slides made in Designer.svelte. saved goes up whenever one was saved; editing is the number of the open one.
@@ -23,7 +24,7 @@
   const items = $derived(all.map((song) => ({ song, item: designItem(song) })))
   // Searched here and not in the library, where the colours and sizes would be found too.
   const shown = $derived(items.filter(({ item }) => [item.title, ...item.slides.map((s) => s.text)].join('\n').toLowerCase().includes(query.trim().toLowerCase())))
-  const example = designSlide(LAYOUTS[3][1]())
+  const example = designSlide(TEMPLATES.find((t) => t.name === 'Welcome')!.make())
 </script>
 
 <div class="searchbar">

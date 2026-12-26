@@ -12,7 +12,8 @@ export type TextPart = Common & {
 }
 export type ShapePart = Common & { type: 'shape'; round: boolean; color: string; corner: number } // round = circle or oval
 export type PicturePart = Common & { type: 'picture'; path: string; fill: boolean; corner: number } // fill = cut off what sticks out
-export type Part = TextPart | ShapePart | PicturePart
+export type GraphicPart = Common & { type: 'graphic'; name: string; colors: string[] }
+export type Part = TextPart | ShapePart | PicturePart | GraphicPart
 // parts are drawn in order, the last one on top. dim is how much of the background colour covers the picture.
 export type Design = { background: string; picture: string | null; dim: number; parts: Part[] }
 
@@ -23,32 +24,9 @@ export const newText = (box: Box, text: string, more: Partial<TextPart> = {}): T
 export const newShape = (box: Box, more: Partial<ShapePart> = {}): ShapePart =>
   ({ type: 'shape', ...common, ...box, round: false, color: '#e9b44c', corner: 0, ...more })
 export const newPicture = (box: Box, path: string): PicturePart => ({ type: 'picture', ...common, ...box, path, fill: true, corner: 0 })
-const slide = (background: string, ...parts: Part[]): Design => ({ background, picture: null, dim: 0.5, parts })
-
-// Starting points for a new slide, for the things a church announces. Each call makes new ones, because they are edited in place.
-export const LAYOUTS: [name: string, make: () => Design][] = [
-  ['Blank', () => slide('#101418')],
-  ['Title', () => slide('#14213a',
-    newText({ x: 8, y: 17, w: 84, h: 16 }, 'Title', { size: 9, weight: 800, align: 'center', place: 'bottom' }),
-    newText({ x: 8, y: 35, w: 84, h: 8 }, 'Second line', { size: 4, color: '#d5dbe8', align: 'center' }))],
-  ['Points', () => slide('#f4f2ec',
-    newText({ x: 7, y: 6, w: 86, h: 9 }, 'Heading', { size: 6, weight: 800, color: '#17201c', place: 'center' }),
-    newShape({ x: 7, y: 16.5, w: 12, h: 0.7 }, { color: '#1f6f54' }),
-    newText({ x: 7, y: 20, w: 86, h: 30 }, '• First point\n• Second point\n• Third point', { size: 4.2, color: '#17201c' }))],
-  ['Event', () => slide('#1f6f54',
-    newShape({ x: 0, y: 0, w: 34, h: HEIGHT }, { color: '#f2c14e' }),
-    newText({ x: 3, y: 10, w: 28, h: 18 }, '27', { size: 15, weight: 900, color: '#17201c', align: 'center', place: 'center' }),
-    newText({ x: 3, y: 30, w: 28, h: 8 }, 'December', { size: 4.5, weight: 700, color: '#17201c', align: 'center' }),
-    newText({ x: 39, y: 10, w: 56, h: 20 }, 'Name of the event', { size: 7, weight: 800, place: 'bottom' }),
-    newText({ x: 39, y: 33, w: 56, h: 14 }, 'Time\nPlace', { size: 4.2 }))],
-  ['Picture and words', () => slide('#101418',
-    newShape({ x: 50, y: 0, w: 50, h: HEIGHT }, { color: '#39424c' }),
-    newText({ x: 5, y: 12, w: 40, h: 16 }, 'Heading', { size: 6, weight: 800, place: 'bottom' }),
-    newText({ x: 5, y: 30, w: 40, h: 18 }, 'A few words beside the picture', { size: 3.6, color: '#d8dde2' }))],
-  ['Words at the bottom', () => slide('#39424c',
-    newShape({ x: 0, y: 39, w: 100, h: HEIGHT - 39 }, { color: '#101418', opacity: 0.8 }),
-    newText({ x: 5, y: 41, w: 90, h: 13 }, 'Words over a picture', { size: 5, weight: 700, place: 'center' }))],
-]
+// A drawing that comes with the app, by its name in graphics.ts.
+export const newGraphic = (box: Box, name: string, colors: string[], more: Partial<GraphicPart> = {}): GraphicPart =>
+  ({ type: 'graphic', ...common, ...box, name, colors, ...more })
 
 // A design is kept in the same kind of library as a song, with this in place of the lyrics.
 export const pack = (slides: Design[]) => JSON.stringify({ slides })

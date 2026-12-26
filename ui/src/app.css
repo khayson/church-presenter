@@ -321,8 +321,12 @@ input[type='color'] { width: 64px; height: 36px; padding: 2px; background: var(-
 .frame i[data-handle*='w'] { left: 0; } .frame i[data-handle*='e'] { left: 100%; }
 .frame i[data-handle='n'], .frame i[data-handle='s'] { left: 50%; }
 .guide { position: absolute; background: #fff; box-shadow: 0 0 0 1px #0008; pointer-events: none; }
-.layouts:popover-open { grid-template-columns: repeat(3, minmax(0, 1fr)); width: min(38rem, 90vw); }
-#layouts, #design-verse { position-area: bottom span-right; }
+.layouts:popover-open { grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); align-content: start; width: min(58rem, 92vw); max-height: min(42rem, 78vh); overflow-y: auto; }
+.layouts h3 { grid-column: 1 / -1; padding: 6px 0 0; }
+.layouts .art { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: 10px; }
+.layouts .signs { grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); }
+svg.part * { pointer-events: none; } /* a click counts for the whole drawing */
+#layouts, #graphics, #design-verse { position-area: bottom span-right; }
 .design-tile { position: relative; }
 .design-tile .open { position: absolute; top: 6px; right: 6px; min-height: 32px; padding: 0 9px; }
 .design-tile .open[aria-pressed='true'] { outline: 2px solid #8d887e; }
