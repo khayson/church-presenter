@@ -70,33 +70,35 @@ export function designFrom(s: Slide, theme: Theme | null, size: Fit): Design {
   const { x, y, w, h } = theme?.room ?? { x: 4, y: 4, w: 92, h: 48.25 }
   const room = s.caption ? h - 7.25 : h
   const wider = wide(look.font)
-  const inside = 0.92 // plain slides are measured inside their margins
-  // Bold letters are a little wider than fit() thinks, and there is no margin to run into here.
-  const most = theme?.room ? Math.min(...[s.text, s.also ?? ''].map((t) => size(t, theme.size, (w * 0.93) / wider, s.also ? room / 2 - 1 : room)))
-    : size(s.also ? `${s.text}\n\n${s.also}` : s.text, theme?.size, 92 / wider) * inside
+  const most = theme?.room ? Math.min(...[s.text, s.also ?? ''].map((t) => size(t, theme.size, (w * 0.97) / wider, s.also ? room / 2 - 1 : room)))
+    : size(s.also ? `${s.text}\n\n${s.also}` : s.text, theme?.size, 92 / wider, s.caption ? 40 : 45)
   const words = { ...look, size: Math.round(most * 10) / 10, weight: theme?.weight ?? 500 }
   if (theme?.brush) return brushed(s, theme, words, size)
   const parts: Part[] = s.also // two languages meet in the middle
     ? [newText({ x, y, w, h: room / 2 - 1 }, s.text, { ...words, place: 'bottom', role: 'words' }),
        newText({ x, y: y + 1 + room / 2, w, h: room / 2 - 1 }, s.also, { ...words, place: 'top', opacity: 0.85, role: 'also' })]
     : [newText({ x, y, w, h: room }, s.text, { ...words, place: theme?.place ?? 'center', role: 'words' })]
-  if (s.caption) parts.push(newText({ x, y: y + h - 5.75, w, h: 6 }, s.caption, { ...look, size: 3.2 * inside, opacity: 0.8, role: 'caption' }))
+  if (s.caption) parts.push(newText({ x, y: y + h - 5.75, w, h: 6 }, s.caption, { ...look, size: 3.2, opacity: 0.8, role: 'caption' }))
   return { background: theme?.background ?? '#000000', picture: theme?.picture ?? null, dim: theme?.dim ?? 0.5, parts: [...(theme?.parts ?? []), ...parts] }
 }
+
+// The Celer look: where a verse and the words of a song go, and how large the reference is, so that a long one stays on one line.
+export const ROOM = { verse: { x: 5.5, y: 12, w: 89, h: 37 }, song: { x: 4, y: 4, w: 92, h: 40 } }
+export const labelSize = (text: string) => Math.max(1.2, Math.min(2.3, ROOM.verse.w / text.length))
 
 type Fit = (text: string, max?: number, w?: number, h?: number) => number
 
 // The Celer look with every piece in a place of its own; Screen.svelte lets it flow with the words instead.
 function brushed(s: Slide, theme: Theme, words: Partial<TextPart>, size: Fit): Design {
-  const label = { font: 'Archivo Variable', weight: 800, color: theme.color, caps: true, gap: 0.3 } as const
+  const label = { font: 'Archivo Variable', weight: 800, color: theme.color, caps: true, gap: 0.2 } as const
   const stroke = (box: Box, opacity: number) => newGraphic(box, 'Brush stroke', [theme.color], { opacity })
-  const box = s.caption ? { x: 9.4, y: 16.5, w: 81, h: s.also ? 15 : 29 } : { x: 4, y: 7, w: 92, h: s.also ? 16 : 33 }
+  const { h, ...at } = s.caption ? ROOM.verse : ROOM.song, box = { ...at, h: s.also ? h / 2 - 0.5 : h }
   const text = { ...words, size: theme.size, align: s.caption ? 'left' as const : theme.align, place: s.caption ? 'top' as const : 'center' as const }
   const parts: Part[] = [newText(box, s.text, { ...text, role: 'words' })]
   if (s.also) parts.push(newText({ ...box, y: box.y + box.h + 1 }, s.also, { ...text, opacity: 0.85, role: 'also' }))
-  if (s.caption) parts.push(newText({ x: 9.4, y: 9.5, w: 81, h: 2.6 }, s.caption, { ...label, size: 1.9, role: 'caption' }), stroke({ x: 9.4, y: 13, w: 17.7, h: 1.3 }, 1))
-  else parts.push(stroke({ x: 40.2, y: 43.5, w: 19.5, h: 1.4 }, 0.35))
-  if (s.note) parts.push(newText({ x: s.caption ? 9.4 : 4, y: 50.5, w: s.caption ? 81 : 92, h: 1.6 }, s.note, { ...label, size: 1.1, opacity: 0.55, align: s.caption ? 'left' : 'center', role: 'note' }))
+  if (s.caption) parts.push(newText({ x: 5.5, y: 4.5, w: 89, h: 3 }, s.caption, { ...label, size: labelSize(s.caption), role: 'caption' }), stroke({ x: 5.5, y: 8.4, w: 17.7, h: 1.3 }, 1))
+  else parts.push(stroke({ x: 40.2, y: 46.5, w: 19.5, h: 1.4 }, 0.35))
+  if (s.note) parts.push(newText({ x: s.caption ? 5.5 : 4, y: s.caption ? 50.5 : 52, w: s.caption ? 89 : 92, h: 1.8 }, s.note, { ...label, size: 1.3, opacity: 0.55, align: s.caption ? 'left' : 'center', role: 'note' }))
   const d: Design = { background: theme.background, picture: theme.picture, dim: theme.dim, parts }
   return { ...d, parts: fitted(d.parts, size) }
 }
@@ -143,7 +145,7 @@ export function fill(layout: Layout, s: Slide, size: Fit): Design {
 export function layoutOf(s: Slide, theme: Theme | null, size: Fit): Layout {
   const d = designFrom(s, theme, size)
   const most = (p: TextPart) => (theme?.layout?.parts.find((q) => q.type === 'text' && q.role === p.role) as TextPart | undefined)?.size
-    ?? (theme?.room || theme?.brush ? theme.size : Math.round((theme?.size ?? 6) * 9.2) / 10)
+    ?? (theme?.size ?? 6)
   return structuredClone({ ...d, hidden: theme?.layout?.hidden, parts: d.parts.map((p) => (p.type === 'text' && (p.role === 'words' || p.role === 'also') ? { ...p, size: most(p) } : p)) })
 }
 

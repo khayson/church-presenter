@@ -54,6 +54,8 @@ The words of a song, text or own slides are changed with Edit in Preview, in the
 Themes open over the whole window, with the slide large in the middle. While they are open, no key reaches the projector.
 Several verses can be chosen: a circle before each verse, Ctrl+click, Shift+click for a run, or typed ("rom 8:28; john 3:16"). They collect in a tray under the list, from any chapter or book, and are Next as they are chosen: on one slide with their numbers (the usual way), or one after another. When so many share a slide that the words get small, the tray says so. Once the church sees them, the tray is empty again.
 
+Words are as large as the screen allows: `fit()` measures each letter, breaks lines the way the browser does and fills the space between the margins (4%, 5.5% for a verse in the Celer look). The theme's size is only a limit, 10% of the width, which short words reach. The lines of a song stay whole unless breaking them makes the words more than a third larger. On a projector higher than 16:9 the words also take the extra height.
+
 A verse can be shown in two languages, one under the other, both at the same size and the second a little dimmer. The operator picks the second Bible once, beside the first; search, the verses heard, Next slide and the schedule all follow. A verse the second Bible doesn't have stays alone.
 Asking for one verse lists its whole chapter with that verse picked, so the next verse the preacher reads is one click away.
 

@@ -219,7 +219,7 @@
     const now = up
     untrack(() => { if (now.length && now.every(isChosen)) chosen = [] })
   })
-  const crowded = $derived(together && chosen.length > 1 && fit(selectionItem(chosen, true).slides[0].text, 6, 80, 33) < 2.6)
+  const crowded = $derived(together && chosen.length > 1 && fit(selectionItem(chosen, true).slides[0].text, 10, 74, 40) < 3.2)
 
   async function enter() {
     if (ready && onsend) return onsend()

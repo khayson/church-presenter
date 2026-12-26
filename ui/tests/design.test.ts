@@ -5,7 +5,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { GRAPHICS } from '../src/graphics.ts'
 import { PHOTOS, photoUrl } from '../src/photos.ts'
 import { TEMPLATES } from '../src/templates.ts'
-import { CELER, PHOTO_THEMES, STARTERS, themeWith, withPhotoThemes } from '../src/themes.ts'
+import { larger, CELER, PHOTO_THEMES, STARTERS, themeWith, withPhotoThemes } from '../src/themes.ts'
 import { asParts, parseSchedule, readyFor, ORDERS, PART_NAMES, scheduleText } from '../src/service.ts'
 import { fit } from '../src/types.ts'
 
@@ -170,4 +170,9 @@ test('the ready-made slides for a part exist', () => {
   for (const name of [...PART_NAMES, ...ORDERS.flatMap((o) => o.parts)]) for (const t of readyFor(name)) assert.ok(TEMPLATES.some((x) => x.name === t), t)
   assert.deepEqual(readyFor('Opening prayer'), ['Prayer', 'All night prayer'])
   assert.deepEqual(readyFor('Something else'), [])
+})
+
+test('saved themes get the larger limit, except where the words have a place of their own', () => {
+  const [plain, , , bold] = STARTERS, own = { ...plain, size: 6, layout: layoutOf({ text: 'x', caption: '' }, plain, fit) }
+  assert.deepEqual(larger([{ ...plain, size: 6 }, { ...CELER, id: 2, size: 4.5 }, { ...bold, size: 8 }, { ...plain, size: 5 }, own]).map((t) => t.size), [10, 10, 10, 5, 6])
 })

@@ -3,15 +3,16 @@
   import { convertFileSrc } from '@tauri-apps/api/core'
   import { photoUrl } from './photos'
   import { wide } from './themes'
-  import { designFrom } from './design'
+  import { designFrom, labelSize, ROOM } from './design'
   import Drawing from './Drawing.svelte'
   import { fit, isVideo, type Slide, type Theme } from './types'
 
   // One renderer for the projector, the Live monitor and every slide miniature, so they all look exactly like the real screen.
   // video: 'sound' on the projector, 'muted' in the operator's Live monitor, 'still' (one frame) everywhere else.
-  let { slide, theme = null, video = 'still', black = false, logo = null, alert = null, paused = false, restarts = 0, small = false }: {
+  let { slide, theme = null, video = 'still', black = false, logo = null, alert = null, paused = false, restarts = 0, small = false, taller = 0 }: {
     slide: Slide | null; theme?: Theme | null; video?: 'sound' | 'muted' | 'still'
     black?: boolean; logo?: string | null; alert?: string | null; paused?: boolean; restarts?: number; small?: boolean // small: a miniature, for which the small copy of a photo is enough
+    taller?: number // how much higher than 16:9 the screen is, in % of its width: more room for words on an older projector
   } = $props()
 
   let player: HTMLVideoElement | undefined = $state()
@@ -57,12 +58,13 @@
       <div class="media" style:background-color={themed.background} style:opacity={themed.dim}></div>
     {/if}
     {#if themed?.brush && slide.caption}
-      <h1>{slide.caption}</h1>
+      <h1 style:--c={labelSize(slide.caption)}>{slide.caption}</h1>
       {@render stroke()}
     {/if}
     {#if slide.text}
       <!-- Both languages have the same size; the empty line stands for the space between them. -->
-      {@const size = fit(slide.also ? `${slide.text}\n\n${slide.also}` : slide.text, themed?.size, (themed?.brush && slide.caption ? 80 : 92) / wide(themed?.font ?? ''), themed?.brush ? (slide.caption ? 33 : 38) : 42)}
+      {@const size = fit(slide.also ? `${slide.text}\n\n${slide.also}` : slide.text, themed?.size, (themed?.brush && slide.caption ? ROOM.verse.w : 92) / wide(themed?.font ?? 'Noto Sans Variable'),
+        (themed?.brush ? (slide.caption ? ROOM.verse.h : ROOM.song.h) * 1.3 / 1.2 : slide.caption ? 40 : 45) + taller)}
       <p style:--f={size}>{slide.text}</p>
       {#if slide.also}<p class="also" style:--f={size}>{slide.also}</p>{/if}
     {/if}

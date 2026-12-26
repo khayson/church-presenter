@@ -25,7 +25,7 @@
   import WordsTab from './WordsTab.svelte'
   import { slidesFrom } from './notes'
   import { load, save } from './store'
-  import { CELER, DEFAULT_FOR, STARTERS, themeWith, withPhotoThemes, type ThemeFor } from './themes'
+  import { larger, CELER, DEFAULT_FOR, STARTERS, themeWith, withPhotoThemes, type ThemeFor } from './themes'
   import {
     fileName, isVideo, placement, setLook, themeFor as slideTheme, verseSlide, writtenItem,
     bibleNames, fit, type Item, type Output, type Placement, type ScreenInfo, type Slide, type Song, type Theme, type Verse, type Written,
@@ -82,6 +82,7 @@
 
   let themes: Theme[] = $state(load('photoThemes', false) ? load('themes', STARTERS) : withPhotoThemes(load('themes', STARTERS)))
   let themeFor: ThemeFor = $state(load('themeFor', DEFAULT_FOR))
+  untrack(() => { if (!load('largerWords', false)) { themes = larger(themes); save('largerWords', true) } })
   // Once: the Celer look is added, and takes the place of the plain first theme wherever that was still in use.
   untrack(() => {
     if (load('celer', false)) return

@@ -21,9 +21,9 @@
     <time>{now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>
   </header>
   <section class="current">
-    {#if out?.slide}<small>{name(out.slide)}</small><p style:--f={fit(words(out.slide))}>{words(out.slide)}</p>{/if}
+    {#if out?.slide}<small>{name(out.slide)}</small><p style:--f={fit(words(out.slide), 6, 108, 33)}>{words(out.slide)}</p>{/if}
   </section>
   <section class="next">
-    {#if out?.next}<small>Next{name(out.next) ? `: ${name(out.next)}` : ''}</small><p style:--f={fit(words(out.next))}>{words(out.next)}</p>{/if}
+    {#if out?.next}<small>Next{name(out.next) ? `: ${name(out.next)}` : ''}</small><p style:--f={fit(words(out.next), 6, 160, 28)}>{words(out.next)}</p>{/if}
   </section>
 </main>

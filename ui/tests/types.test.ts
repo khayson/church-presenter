@@ -122,8 +122,17 @@ test('scripture titles show the range', () => {
 test('text size: short text gets the maximum, more lines or letters get less', () => {
   assert.equal(fit('Alleluia'), 6)
   assert.equal(fit('Alleluia', 9), 9)
+  // A verse fills the screen, and a word is never too long for it.
+  const john = 'For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life.'
+  assert.ok(fit(john, 8, 89 / 1.2, 40) > 4.8)
+  assert.ok(fit('Mahershalalhashbaz', 11, 40) * 0.5 * 18 <= 40)
+  // Two short lines are broken to fill the screen, but the four lines of a verse stay whole.
+  const grace = ['Amazing grace, how sweet the sound', 'That saved a wretch like me', 'I once was lost, but now am found', 'Was blind, but now I see']
+  assert.equal(fit(grace.slice(0, 2).join('\n'), 8), 8)
+  const four = fit(grace.join('\n'), 8)
+  assert.ok(four > 5 && four * 15 <= 92, String(four))
   const eightLines = Array(8).fill('Yɛda wo ase').join('\n')
-  assert.ok(fit(eightLines) * 1.3 * 8 <= 42)
+  assert.ok(fit(eightLines) * 1.3 * 8 <= 45)
   assert.ok(fit('word '.repeat(110)) < fit('word '.repeat(40)))
 })
 

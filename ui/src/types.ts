@@ -171,18 +171,33 @@ export const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path
 export const mediaItem = (path: string): Item =>
   ({ kind: 'media', title: fileName(path), slides: [{ text: '', caption: '', media: path }] })
 
-// Largest text size, in % of a 16:9 screen's width and at most `max`, at which this text fits on the screen.
-// The text area is 92% wide and 42% (of the width) high, which leaves room for the caption and an alert;
-// (unless w and h say how much room there is); a letter is about 0.56 as wide as the text size and a line 1.3 times as high.
-export function fit(text: string, max = 6, w = 92, h = 42): number {
-  const lines = text.split('\n')
-  for (let size = max; size > 1; size -= 0.1) {
-    // Two letters less per line than fit exactly, because lines break between words.
-    const perLine = w / (size * 0.56) - 2
-    const rows = lines.reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / perLine)), 0)
-    if (rows * size * 1.3 <= h) return size
+// How wide each letter is, in text sizes. Measured on 500 English and Twi verses: right to about 5% for Noto Sans, and wide()
+// in themes.ts says how much wider another font is.
+const letters = (text: string) => [...text].reduce((n, c) =>
+  n + (/[ijlI.,;:!'’|()ft r-]/.test(c) ? 0.31 : /[mwMW—@%]/.test(c) ? 0.88 : /[A-ZƐƆ0-9?]/.test(c) ? 0.65 : 0.56), 0)
+
+// Largest text size, in % of a 16:9 screen's width and at most `max`, at which this text fits in w by h (also in % of the width).
+// The usual room leaves the margins and an alert free. A line is 1.3 times as high as the text size. The words are put on lines
+// the way the browser does it.
+export function fit(text: string, max = 6, w = 92, h = 45): number {
+  const lines = text.split('\n').map((line) => line.split(' ').map(letters)), space = letters(' ')
+  const rows = (size: number) => lines.reduce((sum, words) => {
+    let n = 1, x = 0
+    for (const word of words) {
+      if (word * size > w) return Infinity // a word is never cut
+      if (x && (x + space + word) * size > w) { n++; x = word } else x += (x ? space : 0) + word
+    }
+    return sum + n
+  }, 0)
+  const largest = (good: (size: number) => boolean) => {
+    for (let size = max; size > 1; size -= 0.1) if (good(size)) return size
+    return 1
   }
-  return 1
+  const size = largest((s) => rows(s) * s * 1.3 <= h)
+  if (lines.length === 1) return size
+  // The lines of a song stay whole, unless the words would be much larger with some of them broken.
+  const whole = largest((s) => rows(s) === lines.length && lines.length * s * 1.3 <= h)
+  return size > whole * 1.35 ? size : whole
 }
 
 // Where each output window goes: 'off', 'window', or a screen's name.
