@@ -317,11 +317,9 @@ input[type='color'] { width: 64px; height: 36px; padding: 2px; background: var(-
 .frame i[data-handle='turn'] { left: 50%; top: -26px; width: 14px; height: 14px; margin: -7px; border-radius: 50%; cursor: grab; }
 .frame i[data-handle='turn']::after { content: ''; position: absolute; left: 5px; top: 13px; width: 2px; height: 12px; background: #fff; pointer-events: none; }
 .frame i[data-handle='n'], .frame i[data-handle='ne'], .frame i[data-handle='nw'] { top: 0; } .frame i[data-handle*='s'] { top: 100%; }
-.frame i[data-handle='e'], .frame i[data-handle='w'] { top: 50%; cursor: ew-resize; }
+.frame i[data-handle='e'], .frame i[data-handle='w'] { top: 50%; }
 .frame i[data-handle*='w'] { left: 0; } .frame i[data-handle*='e'] { left: 100%; }
-.frame i[data-handle='n'], .frame i[data-handle='s'] { left: 50%; cursor: ns-resize; }
-.frame i[data-handle='nw'], .frame i[data-handle='se'] { cursor: nwse-resize; }
-.frame i[data-handle='ne'], .frame i[data-handle='sw'] { cursor: nesw-resize; }
+.frame i[data-handle='n'], .frame i[data-handle='s'] { left: 50%; }
 .guide { position: absolute; background: #fff; box-shadow: 0 0 0 1px #0008; pointer-events: none; }
 .layouts:popover-open { grid-template-columns: repeat(3, minmax(0, 1fr)); width: min(38rem, 90vw); }
 #layouts, #design-verse { position-area: bottom span-right; }

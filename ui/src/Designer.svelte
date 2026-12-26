@@ -2,7 +2,7 @@
   import { convertFileSrc, invoke } from '@tauri-apps/api/core'
   import { open } from '@tauri-apps/plugin-dialog'
   import { flushSync, onDestroy, untrack } from 'svelte'
-  import { designFrom, designItem, designSlide, HEIGHT, LAYOUTS, lineUp, newPicture, newShape, newText, pack, readable, resize, snap, turnTo, unpack, type Box, type Design, type Part } from './design'
+  import { arrow, designFrom, handles, designItem, designSlide, HEIGHT, LAYOUTS, lineUp, newPicture, newShape, newText, pack, readable, resize, snap, turnTo, unpack, type Box, type Design, type Part } from './design'
   import Drawing, { placeOf, styleOf } from './Drawing.svelte'
   import Icon from './Icon.svelte'
   import { Keeper } from './keeper.svelte'
@@ -29,6 +29,8 @@
   const slide = $derived(slides[at])
   const part = $derived(slide.parts[picked] as Part | undefined)
   let canvas: HTMLElement
+  let width = $state(0) // of the slide, in pixels
+  let cursor = $state('') // while something is dragged
   let layouts: HTMLElement
   let versePop: HTMLElement
   let reference = $state('')
@@ -193,6 +195,7 @@
     if (!part) return
     drag = { x: e.clientX, y: e.clientY, from: { x: part.x, y: part.y, w: part.w, h: part.h, turn: part.turn }, handle, under, moved: false }
     canvas.setPointerCapture(e.pointerId)
+    cursor = handle ? arrow(handle, part.turn) : 'move'
   }
   function move(e: PointerEvent) {
     if (!drag || !part) return
@@ -220,6 +223,7 @@
     if (!drag) return
     const { moved, under, handle } = drag
     drag = null
+    cursor = ''
     lines = []
     if (moved) changed()
     // A click on something that was already chosen takes the one under it, so nothing is out of reach.
@@ -356,7 +360,7 @@
 
     <div class="easel">
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-      <div class="screen canvas" role="application" aria-label="Slide {at + 1}. Tab goes through its parts, arrows move them, Enter changes words." tabindex="0" bind:this={canvas}
+      <div class="screen canvas" role="application" aria-label="Slide {at + 1}. Tab goes through its parts, arrows move them, Enter changes words." tabindex="0" bind:this={canvas} bind:clientWidth={width} style:cursor
            style:background-color={slide.background} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} {ondblclick} onkeydown={canvasKey}>
         <Drawing design={slide} hide={typing ? picked : -1} />
         {#if part}
@@ -366,7 +370,7 @@
               oninput={() => changed('typing' + picked)} onblur={() => (typing = false)} onkeydown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); canvas.focus() } }} {@attach startTyping}></span></div>
           {/if}
           <div class="frame" class:typing style={placeOf(part)}>
-            {#each ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as h}<i data-handle={h}></i>{/each}
+            {#each handles((part.w * width) / 100, (part.h * width) / 100) as h}<i data-handle={h} style:cursor={arrow(h, part.turn)}></i>{/each}
             <i data-handle="turn" title="Drag to turn. Shift: 15 degrees at a time"></i>
           </div>
         {/if}

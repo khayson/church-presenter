@@ -131,6 +131,19 @@ export function turnTo(box: Box, x: number, y: number, steps: boolean): number {
   return turn > 180 ? turn - 360 : turn
 }
 
+// The mouse arrow for a handle: it points the way the handle goes, also on a turned box.
+export function arrow(handle: string, turn: number): string {
+  if (handle === 'turn') return 'grabbing'
+  const way = ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'].indexOf(handle) + Math.round(turn / 45)
+  return ['ns', 'nesw', 'ew', 'nwse'][((way % 4) + 4) % 4] + '-resize'
+}
+
+// The handles that fit on a box of this many pixels. On a thin or small one they would lie on top of each other.
+export function handles(w: number, h: number): string[] {
+  if (w < 24 || h < 24) return ['e', 's', ...(w < 24 ? [] : ['w']), ...(h < 24 ? [] : ['n'])]
+  return ['nw', 'ne', 'se', 'sw', ...(w < 48 ? [] : ['n', 's']), ...(h < 48 ? [] : ['e', 'w'])]
+}
+
 // Lines a part up with the slide.
 export function lineUp(box: Box, to: 'left' | 'middle' | 'right' | 'top' | 'centre' | 'bottom') {
   if (to === 'left') box.x = 5

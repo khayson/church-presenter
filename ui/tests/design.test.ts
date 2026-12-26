@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { designFrom, designItem, HEIGHT, LAYOUTS, lineUp, newShape, newText, pack, resize, snap, turnTo, unpack } from '../src/design.ts'
+import { arrow, designFrom, designItem, handles, HEIGHT, LAYOUTS, lineUp, newShape, newText, pack, resize, snap, turnTo, unpack } from '../src/design.ts'
 import { fit, parseSchedule, scheduleText } from '../src/types.ts'
 
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} is not ${b}`)
@@ -53,6 +53,21 @@ test('turning follows the mouse, and is easy to make straight', () => {
   assert.equal(turnTo(box, 50, 45, false), 180)
   assert.equal(turnTo(box, 57.28, 5, false), 20)
   assert.equal(turnTo(box, 57.28, 5, true), 15)
+})
+
+test('the arrow at a handle points the way the handle goes', () => {
+  const at = (turn: number) => ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'].map((h) => arrow(h, turn).replace('-resize', ''))
+  assert.deepEqual(at(0), ['ns', 'nesw', 'ew', 'nwse', 'ns', 'nesw', 'ew', 'nwse'])
+  assert.deepEqual(at(90), ['ew', 'nwse', 'ns', 'nesw', 'ew', 'nwse', 'ns', 'nesw'])
+  assert.deepEqual(at(-45), at(135))
+  assert.deepEqual(at(-180), at(0))
+})
+
+test('a thin line has no handles on top of each other', () => {
+  assert.equal(handles(300, 200).length, 8)
+  assert.deepEqual(handles(300, 4), ['e', 's', 'w'])
+  assert.deepEqual(handles(4, 300), ['e', 's', 'n'])
+  assert.deepEqual(handles(300, 30), ['nw', 'ne', 'se', 'sw', 'n', 's'])
 })
 
 test('lining up', () => {
