@@ -683,3 +683,10 @@ button.lamp { border: 0; } button.lamp:hover:not(:disabled) { background: var(--
 .kept li > :last-child { min-width: 48px; justify-content: center; background: none; color: var(--muted); }
 .kept li > :last-child:hover { background: var(--hover); color: var(--text); }
 .files { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 18px; }
+
+/* The top row is the title bar. Its picture lets the mouse through, so the window can be held there too. */
+.topbar .wordmark { pointer-events: none; }
+.window-buttons { align-self: stretch; display: flex; flex-shrink: 0; margin: -6px -6px -6px -8px; }
+.window-buttons button { width: 46px; min-height: 0; padding: 0; justify-content: center; border-radius: 0; background: none; color: var(--muted); }
+.window-buttons button:hover { background: var(--hover); color: var(--text); }
+.window-buttons button:last-child:hover { background: #fff; color: #000; }

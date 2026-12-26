@@ -459,7 +459,8 @@ pub fn run() {
                     .build()?;
             }
             // The operator window comes last ("create": false in tauri.conf.json), because its page uses everything above.
-            WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?.data_directory(browser).build()?;
+            let main = WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?.data_directory(browser).build()?;
+            main.maximize()?; // "maximized" in tauri.conf.json does nothing for a window without the title bar of Windows
             Ok(())
         })
         .on_window_event(|window, event| {

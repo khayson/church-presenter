@@ -21,6 +21,7 @@
         "minWidth": 900,
         "minHeight": 560,
         "resizable": true,
+        "decorations": false,
         "dragDropEnabled": false,
         "fullscreen": false,
         "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required"

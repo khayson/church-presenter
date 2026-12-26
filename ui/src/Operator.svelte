@@ -20,6 +20,7 @@
   import SlidesTab from './SlidesTab.svelte'
   import Splitter from './Splitter.svelte'
   import ThemesTab from './ThemesTab.svelte'
+  import WindowButtons from './WindowButtons.svelte'
   import Wordmark from './Wordmark.svelte'
   import WordsTab from './WordsTab.svelte'
   import { slidesFrom } from './notes'
@@ -794,7 +795,8 @@
 
 <main class="operator" class:dragging={held} style:--order="{layout.order}%" style:--library="{layout.library}%"
       style:--spoken="{layout.spoken}%" style:--now="{side === 'bible' ? layout.nowBible : layout.now}%">
-  <header class="topbar">
+  <!-- Also the title bar: held anywhere between the buttons it moves the window, and a double click maximises it. -->
+  <header class="topbar" data-tauri-drag-region>
     <Wordmark small />
     <nav class="views" aria-label="Screens">
       <button aria-current={desk ? 'page' : undefined} onclick={() => { view = from = 'prepare'; into ??= partNow ?? parts[0]?.id ?? null }} title="Before the service: choose what will be shown">Prepare</button>
@@ -828,6 +830,7 @@
       {@render placePicker('stage', 'Stage screen, for the preacher and singers')}
       {#if screens.length < 2}<p class="muted">No second screen is connected. Plug in the projector, then open this again.</p>{/if}
     </div>
+    <WindowButtons showing={showing ? (logoOn ? 'the logo' : liveTitle) : ''} />
   </header>
 
   <!-- Hidden instead of removed, so listening goes on while something is prepared. -->
