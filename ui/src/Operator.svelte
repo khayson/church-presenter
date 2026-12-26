@@ -3,6 +3,7 @@
   import { listen } from '@tauri-apps/api/event'
   import { ask, message, open, save as chooseSave } from '@tauri-apps/plugin-dialog'
   import { tick } from 'svelte'
+  import Designer from './Designer.svelte'
   import Editor from './Editor.svelte'
   import Icon from './Icon.svelte'
   import Listen from './Listen.svelte'
@@ -10,6 +11,7 @@
   import Screen from './Screen.svelte'
   import ScriptureTab from './ScriptureTab.svelte'
   import SermonsTab from './SermonsTab.svelte'
+  import SlidesTab from './SlidesTab.svelte'
   import Splitter from './Splitter.svelte'
   import ThemesTab from './ThemesTab.svelte'
   import WordsTab from './WordsTab.svelte'
@@ -37,6 +39,10 @@
   let writing = $state(false)
   let editingId = $state(0) // a new song gets its number when it is first saved
   let wordsSaved = $state(0)
+  // The slides in the slide editor, which stays open out of sight in the same way.
+  let drawn: Song | null = $state.raw(null)
+  let designing = $state(false)
+  let drawnId = $state(0)
 
   // Projector controls, on top of whatever slide is live.
   let black = $state(false)
@@ -49,7 +55,7 @@
 
   let themes: Theme[] = $state(load('themes', STARTERS))
   let themeFor: ThemeFor = $state(load('themeFor', DEFAULT_FOR))
-  const themeOf = (item: Item | null) => !item || item.kind === 'media' ? null
+  const themeOf = (item: Item | null) => !item || item.kind === 'media' || item.kind === 'design' ? null
     : themes.find((t) => t.id === item.theme) ?? themes.find((t) => t.id === themeFor[item.kind as keyof ThemeFor]) ?? themes[0]
   // Live keeps the look it went live with, so editing a theme mid-service changes nothing on the projector.
   let liveTheme: Theme | null = $state.raw(null)
@@ -112,7 +118,7 @@
     place(output, to)
   }
 
-  const tabs: [Tab, string][] = [['scripture', 'Scripture'], ['song', 'Songs'], ['text', 'Text'], ['media', 'Media'], ['sermons', 'Sermons']]
+  const tabs: [Tab, string][] = [['scripture', 'Scripture'], ['song', 'Songs'], ['text', 'Text'], ['design', 'Slides'], ['media', 'Media'], ['sermons', 'Sermons']]
 
   function show(item: Item, at: number) {
     preview = item
@@ -136,10 +142,18 @@
     editingId = song.id
   }
 
+  function design(song: Song) {
+    designing = true
+    if (drawn && song.id && song.id === drawnId) return
+    drawn = song
+    drawnId = song.id
+  }
+
   // Preview and the schedule follow what was written. What is live never changes by itself.
   function written(item: Item, was: string, opened: Song) {
     wordsSaved++
     if (editing?.song === opened) editingId = item.song! // not when another one was opened meanwhile
+    if (drawn === opened) drawnId = item.song!
     if (!item.slides.length) return
     // The title too, because a new song can get the number of one that was deleted.
     const isOld = (i: Item | null) => i?.kind === item.kind && i.song === item.song && i.title === was
@@ -152,6 +166,7 @@
   // Ctrl+B: from anywhere, also in the middle of a song, to the Bible search.
   async function findVerse() {
     tab = 'scripture'
+    designing = false
     await tick()
     document.querySelector<HTMLInputElement>('#scripture-tab input')?.select()
   }
@@ -284,7 +299,7 @@
   function onkeydown(e: KeyboardEvent) {
     if (designer.open) return // Esc closes the theme designer; nothing typed there may reach the projector
     if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'b') { e.preventDefault(); return findVerse() }
-    if ((e.target as HTMLElement).closest?.('.editor')) return // nor anything pressed while writing a song, Esc included
+    if ((e.target as HTMLElement).closest?.('.editor, .designs')) return // nor anything pressed while writing a song or designing, Esc included
     const typing = (e.target as HTMLElement).matches?.('textarea, select, input[type=range], input[type=color]')
     if (e.key === 'Enter' && e.ctrlKey && !typing) goLive()
     else if (e.key === 'Escape' && !(e.target as HTMLElement).closest?.('[popover]')) clear() // Esc in the alert box only closes it
@@ -314,7 +329,7 @@
   <header class="topbar">
     <div class="tabs" role="tablist" aria-label="Library">
       {#each tabs as [kind, name]}
-        <button role="tab" aria-selected={tab === kind} onclick={() => (tab = kind)}>{name}</button>
+        <button role="tab" aria-selected={(designing ? 'design' : tab) === kind} onclick={() => { tab = kind; designing = false }}>{name}</button>
       {/each}
     </div>
     <!-- The tally light: red whenever the congregation can see something. -->
@@ -349,7 +364,16 @@
   </header>
 
   <div class="body">
-    <div class="main">
+    {#if drawn}
+      <div class="designer-box" hidden={!designing}>
+        {#key drawn}
+          <Designer song={drawn} scheduled={!!drawnId && schedule.some((i) => i.kind === 'design' && i.song === drawnId)} onsaved={written}
+                    onshow={(item, at) => { show(item, at); designing = false }} oncopy={design} onschedule={(i) => (schedule = [...schedule, i])}
+                    onclose={() => { designing = false; tab = 'design' }} ondeleted={() => { designing = false; drawn = null; drawnId = 0; wordsSaved++ }} />
+        {/key}
+      </div>
+    {/if}
+    <div class="main" hidden={designing}>
       <div class="now-row" class:alone={!listenOpen}>
       <!-- Hidden instead of removed, so closing it doesn't stop listening or lose the transcript. -->
       <div class="pane-box" hidden={!listenOpen}><Listen onshow={show} onlive={goLive} onheard={heardLive} onsaved={() => phrasesSaved++} /></div>
@@ -405,6 +429,7 @@
           <div class="pane" id="scripture-tab" hidden={tab !== 'scripture'}><ScriptureTab onshow={show} onlive={goLive} liveVerse={live?.verses?.[liveAt] ?? null} /></div>
           <div class="pane" hidden={tab !== 'song'}><WordsTab kind="song" saved={wordsSaved} editing={editing?.kind === 'song' ? editingId : 0} onshow={show} onlive={goLive} onedit={(s) => edit('song', s)} /></div>
           <div class="pane" hidden={tab !== 'text'}><WordsTab kind="text" saved={wordsSaved} editing={editing?.kind === 'text' ? editingId : 0} onshow={show} onlive={goLive} onedit={(s) => edit('text', s)} /></div>
+          <div class="pane" hidden={tab !== 'design'}><SlidesTab saved={wordsSaved} editing={drawnId} onshow={show} onlive={goLive} onedit={design} /></div>
           <div class="pane" hidden={tab !== 'media'}><MediaTab onshow={show} onlive={goLive} onlogo={(p) => { logo = p; logoOn = false }} /></div>
           <div class="pane" hidden={tab !== 'sermons'}><SermonsTab active={tab === 'sermons'} saved={phrasesSaved} /></div>
         </section>
@@ -466,7 +491,7 @@
         <div class="editor-box" hidden={!writing}>
           {#key editing}
             <Editor {...editing} {themes} {themeOf} onshow={show} scheduled={!!editingId && schedule.some((i) => i.kind === editing?.kind && i.song === editingId)}
-                    onsaved={written} oncopy={(s) => edit(editing!.kind, s)} onschedule={(i) => (schedule = [...schedule, i])} onclose={() => (writing = false)}
+                    onsaved={written} oncopy={(s) => edit(editing!.kind, s)} ondesign={design} onschedule={(i) => (schedule = [...schedule, i])} onclose={() => (writing = false)}
                     ondeleted={() => { writing = false; editing = null; editingId = 0; wordsSaved++ }} />
           {/key}
         </div>
@@ -482,6 +507,7 @@
           <button disabled={!schedule.length} onclick={() => saveSchedule()}>Save</button>
           <button disabled={!schedule.length} onclick={() => saveSchedule(true)}>Save as</button>
           {#if editing}<button onclick={() => (writing = true)}><Icon name="edit" size={16} />Back to the editor</button>{/if}
+          {#if drawn && !designing}<button onclick={() => (designing = true)}><Icon name="edit" size={16} />Back to the slides</button>{/if}
         </div>
         <ol class="list">
           {#each schedule as item, i (item)}

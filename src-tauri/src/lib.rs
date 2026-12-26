@@ -26,6 +26,7 @@ struct Slide {
     also: Option<String>,  // the same words in a second language, shown under them
     label: Option<String>, // for the operator and stage only, e.g. "Chorus"
     media: Option<String>, // path of a picture or video shown full screen
+    design: Option<serde_json::Value>, // laid out by hand; only the UI reads it (ui/src/design.ts)
 }
 
 /// How slides look on the projector. Themes are edited and stored in the UI (ui/src/themes.ts); this carries the current one.
@@ -61,6 +62,7 @@ struct AppState {
     bibles: Mutex<Vec<Bible>>, // never empty; English first
     songs: Mutex<Songs>,
     texts: Mutex<Songs>, // announcements and other typed slides
+    designs: Mutex<Songs>, // slides laid out by hand, as JSON in place of the lyrics
     sermons: Mutex<Sermons>,
     output: Mutex<Output>,
     speech: Mutex<Option<Speech>>, // running only while the operator listens
@@ -227,10 +229,14 @@ fn import_easyworship(path: String, state: State<AppState>) -> Result<(usize, us
     Ok((found.len(), added))
 }
 
-/// The library for a kind of item: "song", or "text" for announcements.
+/// The library for a kind of item: "song", "text" for announcements, or "design".
 /// 'a says the library lives as long as the state it is borrowed from.
 fn library<'a>(kind: &str, state: &'a State<AppState>) -> &'a Mutex<Songs> {
-    if kind == "text" { &state.texts } else { &state.songs }
+    match kind {
+        "text" => &state.texts,
+        "design" => &state.designs,
+        _ => &state.songs,
+    }
 }
 
 #[tauri::command]
@@ -399,9 +405,11 @@ pub fn run() {
                 .map_err(|e| format!("cannot open the song library in {}: {e}", data.display()))?;
             let texts = Songs::open(&data.join("texts.sqlite"))
                 .map_err(|e| format!("cannot open the text library in {}: {e}", data.display()))?;
+            let designs = Songs::open(&data.join("designs.sqlite"))
+                .map_err(|e| format!("cannot open the slide library in {}: {e}", data.display()))?;
             let sermons = Sermons::open(&data.join("sermons.sqlite"))
                 .map_err(|e| format!("cannot open the transcripts in {}: {e}", data.display()))?;
-            app.manage(AppState { bibles: Mutex::new(bibles), songs: Mutex::new(songs), texts: Mutex::new(texts), sermons: Mutex::new(sermons), output: Mutex::new(Output::default()), speech: Mutex::new(None) });
+            app.manage(AppState { bibles: Mutex::new(bibles), songs: Mutex::new(songs), texts: Mutex::new(texts), designs: Mutex::new(designs), sermons: Mutex::new(sermons), output: Mutex::new(Output::default()), speech: Mutex::new(None) });
 
             // Both outputs start hidden; the operator window places them (place_output) once it knows the saved choice.
             for (label, title) in OUTPUTS {

@@ -17,6 +17,6 @@ export const STARTERS: Theme[] = [
   { ...base, id: 4, name: 'Big and bold', font: FONTS[2], weight: 800, size: 8 },
 ]
 
-// Which theme each kind of item uses. Pictures and videos fill the screen, so they need none.
-export type ThemeFor = Record<Exclude<Item['kind'], 'media'>, number>
+// Which theme each kind of item uses. Pictures and videos fill the screen and designed slides have their own look, so they need none.
+export type ThemeFor = Record<Exclude<Item['kind'], 'media' | 'design'>, number>
 export const DEFAULT_FOR: ThemeFor = { scripture: 1, song: 1, text: 1 }

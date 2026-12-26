@@ -10,12 +10,15 @@ export function load<T>(key: string, fallback: T): T {
 }
 
 // The USB version: pictures and videos on the stick keep working when this computer gives the stick another letter.
-export function moveDrive(drive: string | null) {
+// Gives back how to change such a path in other places, or null when the letter is the same.
+export function moveDrive(drive: string | null): ((json: string) => string) | null {
   const before = load<string | null>('drive', null)
-  if (!drive || drive === before) return
+  if (!drive || drive === before) return null
   // Saved as JSON, where E:\Pictures is written "E:\\Pictures"
-  if (before) for (const [key, value] of Object.entries(localStorage)) localStorage.setItem(key, value.replaceAll(`"${before}\\\\`, `"${drive}\\\\`))
+  const moved = (json: string) => json.replaceAll(`"${before}\\\\`, `"${drive}\\\\`)
+  if (before) for (const [key, value] of Object.entries(localStorage)) localStorage.setItem(key, moved(value))
   save('drive', drive)
+  return before ? moved : null
 }
 
 export const save = (key: string, value: unknown) => localStorage.setItem(key, JSON.stringify(value))

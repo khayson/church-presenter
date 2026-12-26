@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import { convertFileSrc } from '@tauri-apps/api/core'
+  import Drawing from './Drawing.svelte'
   import { fit, isVideo, type Slide, type Theme } from './types'
 
   // One renderer for the projector, the Live monitor and every slide miniature, so they all look exactly like the real screen.
@@ -23,17 +24,20 @@
     if (!untrack(() => paused)) player.play().catch(() => {}) // a video that has ended does not start again by itself
   })
 
-  const themed = $derived(!black && !logo && slide && !slide.media ? theme : null)
+  const design = $derived(!black && !logo ? slide?.design : undefined)
+  const themed = $derived(!black && !logo && slide && !slide.media && !slide.design ? theme : null)
   const place = { top: 'flex-start', center: 'center', bottom: 'flex-end' }
 </script>
 
-<div class="screen" class:left={themed?.align === 'left'} style:color={themed?.color} style:background-color={themed?.background}
+<div class="screen" class:left={themed?.align === 'left'} style:color={themed?.color} style:background-color={design?.background ?? themed?.background}
      style:font-family={themed && `'${themed.font}', 'Noto Sans Variable', sans-serif`} style:font-weight={themed?.weight}
      style:justify-content={themed && place[themed.place]}>
   {#if black}
     <!-- Black hides everything, the alert included. -->
   {:else if logo}
     <img class="media" src={convertFileSrc(logo)} alt="" />
+  {:else if design}
+    <Drawing {design} />
   {:else if slide}
     {#if slide.media && isVideo(slide.media)}
       <!-- #t=0.1 makes a still show a real frame instead of a black one. -->

@@ -1,10 +1,13 @@
+import type { Design } from './design.ts'
+
 // Verse mirrors the Rust `Verse` in src-tauri/src/bible.rs, Song mirrors songs.rs; Slide and Output mirror src-tauri/src/lib.rs.
 export type Verse = { bible?: string; book: number; book_name: string; chapter: number; verse: number; text: string; also?: Also | null }
 export type Also = { bible: string; book_name: string; text: string } // the same verse in a second language
 // theme: its own look, or null for the theme chosen for its kind. Announcements are kept the same way as songs.
 export type Song = { id: number; title: string; lyrics: string; theme: number | null }
-// also is the same words in a second language; caption is shown on the screen under the text; label is for the operator and stage only ("Chorus"); media is a file path.
-export type Slide = { text: string; caption: string; also?: string; label?: string; media?: string }
+// also is the same words in a second language; caption is shown on the screen under the text; label is for the operator and stage only ("Chorus"); media is a file path;
+// design is a slide laid out by hand, whose words are in text too.
+export type Slide = { text: string; caption: string; also?: string; label?: string; media?: string; design?: Design }
 // How slides look on the projector; the fields are explained on the Rust `Theme`. size = largest text size, in % of the screen's width.
 export type Theme = {
   id: number; name: string; font: string; weight: number; size: number; color: string
@@ -15,9 +18,9 @@ export type Output = {
   theme: Theme | null; paused: boolean; restarts: number
 }
 
-// One entry in the schedule: a passage, a song, an announcement, a picture or a video. Its slides are shown one at a time.
+// One entry in the schedule: a passage, a song, an announcement, a picture, a video or slides laid out by hand. Its slides are shown one at a time.
 // `verses` is kept for scripture so a live passage can run on past its last verse; `song` is the number of a song or text in its library.
-export type Item = { kind: 'scripture' | 'song' | 'text' | 'media'; title: string; slides: Slide[]; verses?: Verse[]; song?: number; theme?: number }
+export type Item = { kind: 'scripture' | 'song' | 'text' | 'media' | 'design'; title: string; slides: Slide[]; verses?: Verse[]; song?: number; theme?: number }
 export type Written = 'song' | 'text' // the kinds that are typed in the editor
 
 export const ref = (v: Verse) => `${v.book_name} ${v.chapter}:${v.verse}`
@@ -136,7 +139,7 @@ export function parseSchedule(text: string): Item[] {
     if (file.churchPresenterSchedule === 1) items = file.items
   } catch { /* not JSON: refused below */ }
   const ok = Array.isArray(items) && items.every((i) =>
-    ['scripture', 'song', 'text', 'media'].includes(i?.kind) && typeof i.title === 'string' && Array.isArray(i.slides) && i.slides.length > 0 &&
+    ['scripture', 'song', 'text', 'media', 'design'].includes(i?.kind) && typeof i.title === 'string' && Array.isArray(i.slides) && i.slides.length > 0 &&
     i.slides.every((s: Slide) => typeof s?.text === 'string' && typeof s.caption === 'string'))
   if (!ok) throw new Error('This file is not a Church Presenter schedule.')
   return items as Item[]

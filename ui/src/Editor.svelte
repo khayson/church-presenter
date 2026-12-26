@@ -1,7 +1,8 @@
 <script lang="ts">
   import { invoke } from '@tauri-apps/api/core'
-  import { ask, message } from '@tauri-apps/plugin-dialog'
   import { onDestroy, tick, untrack } from 'svelte'
+  import { designFrom, pack } from './design'
+  import { Keeper } from './keeper.svelte'
   import { copyTitle, readFile, slidesFrom, withVerses, type Found } from './notes'
   import Screen from './Screen.svelte'
   import { load } from './store'
@@ -10,9 +11,9 @@
   // Where songs and texts are written. It takes the schedule's place, so everything that runs the service stays in reach,
   // and it saves by itself, so the operator can leave it at any moment.
   // onsaved gets the item as it is now, the title it had, and the song this editor was opened with; themeOf says which theme it will use; scheduled, whether it is in the schedule.
-  let { kind: openedKind, song: openedSong, themes, themeOf, scheduled, onshow, onsaved, oncopy, onschedule, ondeleted, onclose }: {
+  let { kind: openedKind, song: openedSong, themes, themeOf, scheduled, onshow, onsaved, oncopy, ondesign, onschedule, ondeleted, onclose }: {
     kind: Written; song: Song; themes: Theme[]; themeOf: (item: Item) => Theme | null; scheduled: boolean
-    oncopy: (song: Song) => void; onschedule: (item: Item) => void
+    oncopy: (song: Song) => void; ondesign: (song: Song) => void; onschedule: (item: Item) => void
     onshow: (item: Item, at: number) => void; onsaved: (item: Item, was: string, opened: Song) => void; ondeleted: () => void; onclose: () => void
   } = $props()
 
@@ -22,7 +23,6 @@
   const opened = untrack(() => openedSong)
   const before: Song = { ...opened, lyrics: opened.lyrics.replace(/\r\n/g, '\n') }
   let song: Song = $state({ ...before })
-  let status = $state('')
   let error = $state('')
   let told = $state('') // what was just done with a paste or a file
   let cursor = $state(0)
@@ -39,43 +39,14 @@
   const firstLine = $derived(item.slides[0]?.text.split('\n')[0].slice(0, 60) ?? '')
   const title = $derived(song.title.trim() || firstLine)
 
-  let timer = 0
-  let unsaved = false
-  let was = opened.title.trim() // the title it is kept under now
-  let deleted = false
-  let queue = Promise.resolve() // one after the other, so a new song is never added twice
+  const now = () => (title ? { ...$state.snapshot(song), title } : null)
+  const keeper = new Keeper(kind, opened, now, (kept, was) => onsaved(writtenItem(kind, kept), was, opened))
+  onDestroy(() => keeper.close())
 
   function change() {
     told = ''
-    unsaved = true
-    status = title ? 'Saving…' : 'Not saved: it is empty'
-    clearTimeout(timer)
-    timer = setTimeout(keep, 500)
+    keeper.change()
   }
-
-  function keep() {
-    clearTimeout(timer)
-    if (!unsaved || !title) return
-    unsaved = false
-    const now = { ...$state.snapshot(song), title }
-    queue = queue.then(async () => {
-      if (deleted) return
-      try {
-        now.id = song.id = await invoke<number>('save_song', { kind, song: { ...now, id: song.id } })
-        if (!unsaved) status = 'Saved'
-        error = ''
-        onsaved(writtenItem(kind, now), was, opened)
-        was = now.title
-      } catch (e) {
-        unsaved = true // the next change, or closing, tries again
-        error = `Not saved: ${e}`
-        status = ''
-        if (gone) message(`"${title}" was not saved: ${e}`, { title: 'Church Presenter', kind: 'error' }) // no editor left to say it in
-      }
-    })
-  }
-  let gone = false
-  onDestroy(() => { gone = true; keep() })
 
   // Like typing, so Ctrl+Z takes it back.
   function put(from: number, to: number, text: string) {
@@ -160,37 +131,24 @@
     }
   }
 
-  const scheduleIt = async () => { keep(); await queue; onschedule({ ...item, title }) }
-  const copy = async () => { keep(); await queue; oncopy({ ...$state.snapshot(song), id: 0, title: copyTitle(title) }) }
+  const numbered = () => ({ ...item, title, song: keeper.id })
+  const scheduleIt = async () => { await keeper.keep(); onschedule(numbered()) }
+  const copy = async () => { await keeper.keep(); oncopy({ ...$state.snapshot(song), id: 0, title: copyTitle(title) }) }
+  // The same words as slides that can be decorated. This text stays as it is.
+  const design = () => ondesign({ id: 0, title, lyrics: pack(item.slides.map((s) => designFrom(s, theme, fit))), theme: null })
 
   async function preview() {
-    keep()
-    await queue // a new song first gets its number, so Preview follows what is typed next
-    onshow({ ...item, title }, at)
+    await keeper.keep() // a new song first gets its number, so Preview follows what is typed next
+    onshow(numbered(), at)
   }
 
   async function undo() {
-    song = { ...before, id: song.id }
+    song = { ...before }
     await tick() // title is worked out from the words that are put back
     change()
   }
 
-  async function remove() {
-    if (song.id || unsaved) {
-      if (!(await ask(`Delete "${title}"? This cannot be undone.`, { title: `Delete ${kind}`, kind: 'warning' }))) return
-    }
-    deleted = true
-    clearTimeout(timer)
-    unsaved = false
-    try {
-      await queue
-      if (song.id) await invoke('delete_song', { kind, id: song.id })
-      ondeleted()
-    } catch (e) {
-      deleted = false
-      error = String(e)
-    }
-  }
+  async function remove() { if (await keeper.remove(title)) ondeleted() }
 
   const changed = $derived(song.title !== before.title || song.lyrics !== before.lyrics || song.theme !== before.theme)
   const follow = (here: boolean) => (node: HTMLElement) => { if (here) node.scrollIntoView({ block: 'nearest' }) }
@@ -202,7 +160,7 @@
 
 <section class="editor panel" aria-labelledby="edit-h">
   <header class="head"><h2 id="edit-h">{before.id ? 'Edit' : 'New'} {kind}</h2>
-    <span class="muted grow" role="status">{status}</span>
+    <span class="muted grow" role="status">{keeper.status}</span>
     {#if changed && before.id}<button onclick={undo} title="Put back what it was when you opened it">Undo all</button>{/if}
     <button class="primary" onclick={onclose}>Done</button></header>
 
@@ -230,7 +188,7 @@
     <input type="file" accept=".docx,.pptx,.txt" hidden bind:this={picker} onchange={openFile} />
   </div>
   {#if told}<p class="muted" role="status">{told}</p>{/if}
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if keeper.error || error}<p class="error" role="alert">{keeper.error || error}</p>{/if}
 
   <div class="sheet">
     <textarea bind:this={box} bind:value={song.lyrics} {onpaste} oninput={() => { cursor = box.selectionStart; change() }}
@@ -253,6 +211,7 @@
     <div class="buttons">
       <button onclick={remove}>Delete</button>
       <button disabled={!item.slides.length} onclick={copy}>Make a copy</button>
+      <button disabled={!item.slides.length} onclick={design} title="Opens these words in the slide editor, to add pictures, shapes and colours">Design slides</button>
     </div>
     <div class="buttons">
       <button disabled={!item.slides.length || scheduled} onclick={scheduleIt}>{scheduled ? 'In the schedule' : 'Add to schedule'}</button>

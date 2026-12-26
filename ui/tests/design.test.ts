@@ -1,0 +1,54 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { designFrom, designItem, HEIGHT, LAYOUTS, lineUp, newShape, newText, pack, resize, snap, unpack } from '../src/design.ts'
+import { fit, parseSchedule, scheduleText } from '../src/types.ts'
+
+const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} is not ${b}`)
+
+test('a design keeps everything, and its words are there for the stage and the lists', () => {
+  const slides = LAYOUTS.map(([, make]) => make())
+  assert.deepEqual(unpack(pack(slides)), slides)
+  const item = designItem({ id: 4, title: 'Harvest', lyrics: pack(slides), theme: null })
+  assert.equal(item.slides.length, slides.length)
+  assert.equal(item.slides[1].text, 'Title\nSecond line')
+  assert.deepEqual(parseSchedule(scheduleText([item])), [item])
+  for (const broken of ['', 'x', '{}', '{"slides":[{}]}']) assert.deepEqual(unpack(broken), [])
+})
+
+test('every layout stays on the slide', () => {
+  for (const [name, make] of LAYOUTS) for (const p of make().parts)
+    assert.ok(p.x >= 0 && p.y >= 0 && p.x + p.w <= 100 && p.y + p.h <= HEIGHT, name)
+})
+
+test('a box is pulled into line with the slide and with other boxes', () => {
+  const box = { x: 30.5, y: 10, w: 40, h: 7 }
+  assert.deepEqual(snap(box, []), { x: 30, y: 10, lines: [{ x: 50 }] })
+  assert.deepEqual(snap({ ...box, x: 21, y: 30.3 }, [{ x: 0, y: 20, w: 9, h: 10 }]), { x: 21, y: 30, lines: [{ y: 30 }] })
+  assert.deepEqual(snap({ ...box, x: 12 }, []).lines, [])
+})
+
+test('resizing keeps the opposite corner where it is, also when turned', () => {
+  assert.deepEqual(resize({ x: 10, y: 10, w: 20, h: 10, turn: 0 }, 'se', 5, 5, false), { x: 10, y: 10, w: 25, h: 15 })
+  assert.deepEqual(resize({ x: 10, y: 10, w: 20, h: 10, turn: 0 }, 'w', -5, 9, false), { x: 5, y: 10, w: 25, h: 10 })
+  assert.deepEqual(resize({ x: 10, y: 10, w: 20, h: 10, turn: 0 }, 'se', 20, 0, true), { x: 10, y: 10, w: 40, h: 20 })
+  assert.equal(resize({ x: 10, y: 10, w: 20, h: 10, turn: 0 }, 'e', -99, 0, false).w, 0.4)
+  // Turned a quarter: the box's right side points down, so pulling down makes it wider and its top stays.
+  const r = resize({ x: 10, y: 10, w: 20, h: 10, turn: 90 }, 'e', 0, 6, false)
+  near(r.w, 26); near(r.h, 10)
+  near(r.y + r.h / 2 - r.w / 2, 5); near(r.x + r.w / 2, 20)
+})
+
+test('slides of a text can be decorated', () => {
+  const d = designFrom({ text: 'So then faith', caption: 'Romans 10:17' }, null, fit)
+  assert.deepEqual(d.parts.map((p) => p.type === 'text' && p.text), ['So then faith', 'Romans 10:17'])
+  assert.equal(designFrom({ text: 'x', caption: '' }, null, fit).parts.length, 1)
+})
+
+test('lining up', () => {
+  const p = newShape({ x: 1, y: 1, w: 20, h: 10 })
+  lineUp(p, 'middle'); lineUp(p, 'centre')
+  assert.deepEqual([p.x, p.y], [40, (HEIGHT - 10) / 2])
+  const t = newText({ x: 1, y: 1, w: 20, h: 10 }, '')
+  lineUp(t, 'right'); lineUp(t, 'bottom')
+  assert.deepEqual([t.x, t.y], [75, HEIGHT - 15])
+})

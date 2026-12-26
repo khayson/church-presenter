@@ -24,6 +24,8 @@ Preparing before the service starts from what the operator is given, not from an
 
 Sermons, the last library tab, is for after the service: every transcript by date, in one-minute paragraphs with the time and the verses under each. A sermon nobody named is called by its date.
 
+Slides can be laid out by hand (Designer.svelte): text, rectangles, circles, lines, pictures and verses, dragged into place. The slide editor takes the place of the library and the live display, because a slide needs room; the output, Next slide, Black, Clear and the schedule stay where they are, and no key pressed in it reaches the projector. It starts from ready-made layouts, not from an empty page. The frame around the chosen part is white with a dark edge, so it shows on every colour; gold stays for what is live. A text or song can be opened in it with Design slides; the text itself stays as it is.
+
 Things used every minute (tabs, Black, Clear) are large. Tools used now and then (Logo, Alert, Screens, Themes) are smaller, with the name under the icon.
 Themes open over the whole window, with the slide large in the middle. While they are open, no key reaches the projector.
 A verse can be shown in two languages, one under the other, both at the same size and the second a little dimmer. The operator picks the second Bible once, beside the first; search, the verses heard, Next slide and the schedule all follow. A verse the second Bible doesn't have stays alone.
