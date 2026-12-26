@@ -1,5 +1,5 @@
 // Slides that are laid out by hand: text, shapes and pictures at any place. Drawing.svelte draws them, Designer.svelte edits them.
-import { FONTS } from './themes.ts'
+import { FONTS, wide } from './themes.ts'
 import type { Item, Slide, Song, Theme } from './types.ts'
 
 // Everything is measured in % of the slide's width, up and down too, so a square stays square. A slide is 100 wide.
@@ -45,6 +45,13 @@ export const designSlide = (design: Design): Slide =>
 export const designItem = (song: Song): Item =>
   ({ kind: 'design', title: song.title.trim() || 'Slides', slides: unpack(song.lyrics).map((d, i) => ({ ...designSlide(d), label: `Slide ${i + 1}` })), song: song.id })
 
+// The words of a slide laid out by hand, to lay them out another way. A small last text is its reference.
+export function wordsOf(d: Design): Slide {
+  const texts = d.parts.filter((p) => p.type === 'text').filter((p) => p.text.trim())
+  const last = texts.length > 1 && texts.at(-1)!.size < 0.7 * Math.max(...texts.map((p) => p.size)) ? texts.pop()! : null
+  return { text: texts.map((p) => p.text.trim()).join('\n'), caption: last?.text.trim() ?? '' }
+}
+
 // Black or white, whichever can be read on this colour ("#rrggbb").
 export function readable(background: string): string {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(background.slice(i, i + 2), 16))
@@ -56,10 +63,11 @@ export function designFrom(s: Slide, theme: Theme | null, size: (text: string, m
   const look = { font: theme?.font ?? FONTS[0], color: theme?.color ?? '#ffffff', align: theme?.align ?? 'center' }
   const { x, y, w, h } = theme?.room ?? { x: 4, y: 4, w: 92, h: 48.25 }
   const room = s.caption ? h - 7.25 : h
+  const wider = wide(look.font)
   const inside = 0.92 // plain slides are measured inside their margins
   // Bold letters are a little wider than fit() thinks, and there is no margin to run into here.
-  const most = theme?.room ? Math.min(...[s.text, s.also ?? ''].map((t) => size(t, theme.size, w * 0.93, s.also ? room / 2 - 1 : room)))
-    : size(s.also ? `${s.text}\n\n${s.also}` : s.text, theme?.size) * inside
+  const most = theme?.room ? Math.min(...[s.text, s.also ?? ''].map((t) => size(t, theme.size, (w * 0.93) / wider, s.also ? room / 2 - 1 : room)))
+    : size(s.also ? `${s.text}\n\n${s.also}` : s.text, theme?.size, 92 / wider) * inside
   const words = { ...look, size: Math.round(most * 10) / 10, weight: theme?.weight ?? 500 }
   const parts: Part[] = s.also // two languages meet in the middle
     ? [newText({ x, y, w, h: room / 2 - 1 }, s.text, { ...words, place: 'bottom' }),

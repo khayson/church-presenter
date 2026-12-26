@@ -1,3 +1,7 @@
+Archivo: Copyright The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo)
+Archivo Black: Copyright 2017 The Archivo Black Project Authors (https://github.com/Omnibus-Type/ArchivoBlack)
+fonts/twi-black.woff2 and fonts/twi-bold.woff2 are made from them.
+Inter: Copyright The Inter Project Authors (https://github.com/rsms/inter)
 Source Sans 3: Copyright 2010-2020 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'. All Rights Reserved.
 Noto Sans and Noto Serif:
 Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic)

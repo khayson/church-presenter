@@ -20,9 +20,12 @@
     "vite": "^8.4.0"
   },
   "dependencies": {
+    "@fontsource-variable/archivo": "^6.0.0",
+    "@fontsource-variable/inter": "^6.0.0",
     "@fontsource-variable/noto-sans": "^6.0.0",
     "@fontsource-variable/noto-serif": "^6.0.0",
     "@fontsource-variable/source-sans-3": "^6.0.0",
+    "@fontsource/archivo-black": "^6.0.0",
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-dialog": "^2.9.0"
   }

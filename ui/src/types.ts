@@ -5,13 +5,14 @@ export type Verse = { bible?: string; book: number; book_name: string; chapter: 
 export type Also = { bible: string; book_name: string; text: string } // the same verse in a second language
 // theme: its own look, or null for the theme chosen for its kind. Announcements are kept the same way as songs.
 export type Song = { id: number; title: string; lyrics: string; theme: number | null }
-// also is the same words in a second language; caption is shown on the screen under the text; label is for the operator and stage only ("Chorus"); media is a file path;
+// also is the same words in a second language; caption is shown on the screen under the text; note is the Bible or the song it is from, for themes with a brush stroke; label is for the operator and stage only ("Chorus"); media is a file path;
 // design is a slide laid out by hand, whose words are in text too; look is the name of the theme only this slide has.
-export type Slide = { text: string; caption: string; also?: string; label?: string; media?: string; design?: Design; look?: string }
+export type Slide = { text: string; caption: string; also?: string; label?: string; note?: string; media?: string; design?: Design; look?: string }
 // How slides look on the projector; the fields are explained on the Rust `Theme`. size = largest text size, in % of the screen's width.
 export type Theme = {
   id: number; name: string; font: string; weight: number; size: number; color: string
   background: string; picture: string | null; dim: number; align: 'left' | 'center' | 'right'; place: 'top' | 'center' | 'bottom'
+  brush?: boolean // the Celer look: the reference above the verse, a brush stroke, and the note at the bottom
   parts?: Part[]; room?: Box // made from a slide design: its shapes and pictures, and the space they leave for the words
 }
 export type Output = {
@@ -25,8 +26,15 @@ export type Item = { kind: 'scripture' | 'song' | 'text' | 'media' | 'design'; t
 export type Written = 'song' | 'text' // the kinds that are typed in the editor
 
 export const ref = (v: Verse) => `${v.book_name} ${v.chapter}:${v.verse}`
-export const verseSlide = (v: Verse): Slide =>
-  v.also ? { text: v.text, also: v.also.text, caption: `${ref(v)} (${ref({ ...v, ...v.also })})` } : { text: v.text, caption: ref(v) }
+// Filled when the app starts, because a verse only has the Bible's id.
+export const bibleNames: Record<string, string> = {}
+const noteOf = (v: Verse) => {
+  const names = [v.bible, v.also?.bible].flatMap((id) => bibleNames[id ?? ''] ?? [])
+  return names.length ? { note: names.join(', ') } : {}
+}
+export const verseSlide = (v: Verse): Slide => ({
+  ...(v.also ? { text: v.text, also: v.also.text, caption: `${ref(v)} (${ref({ ...v, ...v.also })})` } : { text: v.text, caption: ref(v) }), ...noteOf(v),
+})
 
 export function scriptureItem(verses: Verse[]): Item {
   const first = verses[0], last = verses[verses.length - 1]
@@ -98,7 +106,7 @@ export function songItem(song: Song): Item {
     const [first, ...rest] = block.split('\n')
     const named = isNamed(block)
     const label = named ? first.trim().replace(/^\[|\]$|:$/g, '').trim() : undefined
-    return { text: named ? rest.join('\n').trim() : block, caption: '', label, ...(look && { look }) }
+    return { text: named ? rest.join('\n').trim() : block, caption: '', label, ...(look && { look }), ...(song.title.trim() && { note: song.title.trim() }) }
   })
   return { kind: 'song', title: song.title.trim() || 'Untitled song', slides, song: song.id, ...ownTheme(song) }
 }
@@ -165,7 +173,7 @@ export function parseSchedule(text: string): Item[] {
   const ok = Array.isArray(items) && items.every((i) =>
     ['scripture', 'song', 'text', 'media', 'design'].includes(i?.kind) && typeof i.title === 'string' && Array.isArray(i.slides) && i.slides.length > 0 &&
     i.slides.every((s: Slide) => typeof s?.text === 'string' && typeof s.caption === 'string'))
-  if (!ok) throw new Error('This file is not a Church Presenter schedule.')
+  if (!ok) throw new Error('This file is not a Celer schedule.')
   return items as Item[]
 }
 

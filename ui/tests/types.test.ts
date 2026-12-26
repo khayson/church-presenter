@@ -114,7 +114,7 @@ test('a schedule file reads back what was saved, and other files are refused', (
   const items = [textItem(words('Notices', 'Harvest')), mediaItem('C:/a.png')]
   assert.deepEqual(parseSchedule(scheduleText(items)), items)
   for (const bad of ['', 'hello', 'null', '[]', '{"items":[]}', '{"churchPresenterSchedule":1,"items":[{"kind":"song","title":"x","slides":[]}]}'])
-    assert.throws(() => parseSchedule(bad), /not a Church Presenter schedule/)
+    assert.throws(() => parseSchedule(bad), /not a Celer schedule/)
 })
 
 test('outputs go to spare screens and never cover the operator', () => {

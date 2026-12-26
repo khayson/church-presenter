@@ -33,7 +33,7 @@
   <ul class="tiles" aria-label="Pictures and videos">
     {#each files as path (path)}
       <li>
-        <button class="mini" class:active={path === picked} onclick={() => pick(path)} ondblclick={() => onlive(mediaItem(path), 0)} title={path}>
+        <button class="mini" class:here={path === picked} onclick={() => pick(path)} ondblclick={() => onlive(mediaItem(path), 0)} title={path}>
           <Screen slide={mediaItem(path).slides[0]} />
           <span class="strip"><span class="grow">{fileName(path)}</span>{isVideo(path) ? 'Video' : ''}</span>
         </button>

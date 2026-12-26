@@ -1,7 +1,8 @@
 <script lang="ts">
   import { convertFileSrc, invoke } from '@tauri-apps/api/core'
   import { flushSync, onDestroy, onMount, untrack } from 'svelte'
-  import { arrow, designFrom, handles, designItem, designSlide, HEIGHT, lineUp, newGraphic, newPicture, newShape, newText, pack, readable, resize, snap, turnTo, unpack, type Box, type Design, type Part } from './design'
+  import { arrow, designFrom, handles, designItem, designSlide, HEIGHT, lineUp, newGraphic, newPicture, newShape, newText, pack, readable, resize, snap, turnTo, unpack, wordsOf, type Box, type Design, type Part } from './design'
+  import type Designs from './Designs.svelte'
   import Drawing, { placeOf, styleOf } from './Drawing.svelte'
   import { GRAPHICS } from './graphics'
   import Icon from './Icon.svelte'
@@ -13,12 +14,12 @@
   import { load } from './store'
   import { TEMPLATES } from './templates'
   import { FONTS, fontName } from './themes'
-  import { fit, scriptureItem, type Item, type Song, type Verse } from './types'
+  import { fit, scriptureItem, type Item, type Song, type Theme, type Verse } from './types'
 
   // Lays slides out by hand. It takes the place of the library and the live display; the output and the schedule stay in reach.
-  let { song: openedSong, scheduled, onshow, onsaved, oncopy, onschedule, ondeleted, onclose }: {
+  let { song: openedSong, scheduled, onshow, onsaved, oncopy, ondress, onschedule, ondeleted, onclose }: {
     song: Song; scheduled: boolean; onshow: (item: Item, at: number) => void; onsaved: (item: Item, was: string, opened: Song) => void
-    oncopy: (song: Song) => void; onschedule: (item: Item) => void; ondeleted: () => void; onclose: () => void
+    oncopy: (song: Song) => void; ondress: Designs['open']; onschedule: (item: Item) => void; ondeleted: () => void; onclose: () => void
   } = $props()
 
   const opened = untrack(() => openedSong)
@@ -50,6 +51,18 @@
   const keeper = new Keeper('design', opened, now, (kept, was) => onsaved(designItem(kept), was, opened))
   onDestroy(() => keeper.close())
   onMount(() => { if (!kept.length) layouts.showPopover({ source: newSlide }) }) // new slides start with choosing how the first one looks
+
+  // The words of one slide, or of all, in another design. What was put on by hand goes; Undo brings it back.
+  function dress(look: Omit<Theme, 'id'> | null, only: number | null) {
+    slides.forEach((s, i) => {
+      if (only !== null && i !== only) return
+      const next = designFrom(wordsOf($state.snapshot(s) as Design), look && { ...look, id: 0 }, fit)
+      Object.assign(s, structuredClone(next)) // a copy, or slides with the same design would share its shapes
+    })
+    picked = -1
+    typing = false
+    changed()
+  }
 
   // Undo. Changes of the same thing shortly after each other, such as pulling a slider, are one step.
   let current = untrack(() => pack($state.snapshot(slides)))
@@ -346,6 +359,7 @@
 
   <div class="bench-top">
     <button popovertarget="layouts" bind:this={newSlide}><Icon name="plus" />New slide</button>
+    <button onclick={() => ondress(() => slides.map((s) => [designSlide(s), null]), at, dress)} title="Another design for this slide, or for all. The words stay."><Icon name="themes" />Slide design</button>
     <div class="buttons" role="group" aria-label="Put on the slide">
       <button onclick={addText}><Icon name="text" />Text</button>
       <button onclick={() => add(newShape({ x: 35, y: 18, w: 30, h: 20 }))}><Icon name="black" />Rectangle</button>

@@ -24,6 +24,7 @@ struct Slide {
     text: String,
     caption: String,       // shown under the text on the screen, e.g. "John 3:16"; may be empty
     also: Option<String>,  // the same words in a second language, shown under them
+    note: Option<String>,  // where it is from, small at the bottom in the Celer look: the Bible or the song
     label: Option<String>, // for the operator and stage only, e.g. "Chorus"
     media: Option<String>, // path of a picture or video shown full screen
     design: Option<serde_json::Value>, // laid out by hand; only the UI reads it (ui/src/design.ts)
@@ -42,6 +43,7 @@ struct Theme {
     dim: f32,                // 0 to 1: how much of the background colour is laid over the picture, so text stays readable
     align: String,           // left or center
     place: String,           // top, center or bottom
+    brush: Option<bool>,     // the Celer look: reference above the verse, a brush stroke, the note at the bottom
     parts: Option<serde_json::Value>, // from a slide design: its shapes and pictures; only the UI reads these two
     room: Option<serde_json::Value>,  // and the space it leaves for the words
 }

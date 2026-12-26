@@ -1,8 +1,10 @@
 import type { PHOTOS } from './photos.ts'
 import type { Item, Theme } from './types'
 
-// All three have ɛ, ɔ, Ɛ and Ɔ and come with the app, so slides look the same on every PC.
-export const FONTS = ['Noto Sans Variable', 'Noto Serif Variable', 'Source Sans 3 Variable']
+// All have ɛ, ɔ, Ɛ and Ɔ (Archivo Black gets them from fonts.css) and come with the app, so slides look the same on every PC.
+export const FONTS = ['Noto Sans Variable', 'Noto Serif Variable', 'Source Sans 3 Variable', 'Archivo Black', 'Inter Variable']
+// How much wider its letters are than those of Noto Sans, which fit() in types.ts knows.
+export const wide = (font: string) => (font === 'Archivo Black' ? 1.17 : 1)
 export const fontName = (font: string) => font.replace(' Variable', '')
 
 const base: Theme = {
@@ -17,6 +19,11 @@ export const STARTERS: Theme[] = [
   { ...base, id: 3, name: 'Bright hall', weight: 600, color: '#101010', background: '#ffffff' },
   { ...base, id: 4, name: 'Big and bold', font: FONTS[2], weight: 800, size: 8 },
 ]
+
+// The church's own look, from its style guide: white on black and one brush stroke.
+export const CELER: Omit<Theme, 'id'> = {
+  name: 'Celer', font: 'Archivo Black', weight: 400, size: 4.5, color: '#ffffff', background: '#000000', picture: null, dim: 0.5, align: 'center', place: 'center', brush: true,
+}
 
 // Themes over a photo, with the colour of the photo behind the words.
 export const PHOTO_THEMES: Omit<Theme, 'id'>[] = ([

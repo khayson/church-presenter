@@ -1,4 +1,6 @@
-# Church Presenter
+# Celer
+
+The app's name and look are Celer (docs/design.md). The repository, the program file and the identifier org.churchpresenter.app keep the old name: another identifier would lose everybody's songs.
 
 Free, open-source (GPL-3.0) church Bible presentation + live streaming app. Never for sale.
 The team is new to Rust: keep Rust simple and readable, no clever generics or macros, and explain non-obvious Rust in a one-line comment.
@@ -16,7 +18,7 @@ The team is new to Rust: keep Rust simple and readable, no clever generics or ma
 - Bibles: one SQLite file per translation: `meta(name, abbrev, lang, credit)` and `verses(book, chapter, verse, text)` + FTS5 full-text search. Built by `scripts/build_kjv.py` and `scripts/build_twi.py` (not in git); the app opens every .sqlite in `src-tauri/bibles`
 - Ship only public-domain Bibles (KJV, ASV, WEB). Others come in through an importer (USFM / OSIS / Zefania XML). Asante and Akuapem Twi are Biblica's open texts (CC BY-SA 4.0): keep the credit and don't change the text. Fante still needs Bible Society of Ghana permission.
 - Reference parser handles English, Twi (Asante, Akuapem) and Fante book names ("John 3:16", "Yohane 3:16")
-- Fonts must support ɛ and ɔ (Twi). Only add a font after checking it has ɛ ɔ Ɛ Ɔ; most don't (ui/src/themes.ts)
+- Fonts must support ɛ and ɔ (Twi). Only add a font after checking it has ɛ ɔ Ɛ Ɔ; most don't (ui/src/themes.ts). Archivo gets them from scripts/build_twi_letters.py
 - Three output windows driven by one shared "live state": Live (projector), Stage (preacher/singers), Stream (lower-third for broadcast)
 - Songs and texts (announcements, sermon points) are the same shape, title + words with a blank line between slides: one `Songs` struct in songs.rs over two files (songs.sqlite, texts.sqlite), one list (WordsTab.svelte), one editor (Editor.svelte) that saves as you type beside the running service. notes.ts turns pasted messages, .docx and .pptx into slides and puts in the verses they mention (no zip or Office library: the webview unpacks them)
 - Slides laid out by hand: design.ts (parts, measured in % of the slide's width; graphics by name), graphics.ts (drawings that come with the app, as SVG without ids), photos.ts (CC0 photos in ui/public/photos, named "photo:candles" in a slide or theme; add the credit to CREDITS.txt and a copy to small/), templates.ts (ready-made slides; any design can be the theme of verses, songs and texts: `lookOf`, `Theme.parts` and `room`), Drawing.svelte draws them everywhere, Designer.svelte edits them. Kept as JSON in the lyrics of a third `Songs` file, designs.sqlite; Rust only passes them on. keeper.svelte.ts does the saving for Editor and Designer

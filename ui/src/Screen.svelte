@@ -2,6 +2,7 @@
   import { untrack } from 'svelte'
   import { convertFileSrc } from '@tauri-apps/api/core'
   import { photoUrl } from './photos'
+  import { wide } from './themes'
   import { designFrom } from './design'
   import Drawing from './Drawing.svelte'
   import { fit, isVideo, type Slide, type Theme } from './types'
@@ -31,7 +32,10 @@
   const place = { top: 'flex-start', center: 'center', bottom: 'flex-end' }
 </script>
 
-<div class="screen" class:left={themed?.align === 'left'} class:right={themed?.align === 'right'} style:color={themed?.color} style:background-color={design?.background ?? themed?.background}
+<!-- The brush stroke of the Celer look: drawn, never a font. -->
+{#snippet stroke()}<svg class="stroke" viewBox="0 0 200 14" aria-hidden="true"><path d="M3 11C60 1.500 130 1 197 5.500" /></svg>{/snippet}
+
+<div class="screen" class:left={themed?.align === 'left'} class:right={themed?.align === 'right'} class:brush={themed?.brush} class:verse={themed?.brush && !!slide?.caption} style:color={themed?.color} style:background-color={design?.background ?? themed?.background}
      style:font-family={themed && `'${themed.font}', 'Noto Sans Variable', sans-serif`} style:font-weight={themed?.weight}
      style:justify-content={themed && place[themed.place]}>
   {#if black}
@@ -52,13 +56,21 @@
       <img class="media backdrop" src={photoUrl(themed.picture, small) ?? convertFileSrc(themed.picture)} alt="" />
       <div class="media" style:background-color={themed.background} style:opacity={themed.dim}></div>
     {/if}
+    {#if themed?.brush && slide.caption}
+      <h1>{slide.caption}</h1>
+      {@render stroke()}
+    {/if}
     {#if slide.text}
       <!-- Both languages have the same size; the empty line stands for the space between them. -->
-      {@const size = fit(slide.also ? `${slide.text}\n\n${slide.also}` : slide.text, themed?.size)}
+      {@const size = fit(slide.also ? `${slide.text}\n\n${slide.also}` : slide.text, themed?.size, (themed?.brush && slide.caption ? 80 : 92) / wide(themed?.font ?? ''), themed?.brush ? (slide.caption ? 33 : 38) : 42)}
       <p style:--f={size}>{slide.text}</p>
       {#if slide.also}<p class="also" style:--f={size}>{slide.also}</p>{/if}
     {/if}
-    {#if slide.caption}<small>{slide.caption}</small>{/if}
+    {#if slide.caption && !themed?.brush}<small>{slide.caption}</small>{/if}
+    {#if themed?.brush}
+      {#if slide.text && !slide.caption}{@render stroke()}{/if}
+      {#if slide.note}<small>{slide.note}</small>{/if}
+    {/if}
   {/if}
   {#if alert && !black}
     <div class="alert"><span>{alert}</span></div>

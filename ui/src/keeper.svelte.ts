@@ -51,7 +51,7 @@ export class Keeper {
         this.unsaved = true // the next change, or closing, tries again
         this.error = `Not saved: ${e}`
         this.status = ''
-        if (this.closed) message(`"${now.title}" was not saved: ${e}`, { title: 'Church Presenter', kind: 'error' }) // no editor left to say it in
+        if (this.closed) message(`"${now.title}" was not saved: ${e}`, { title: 'Celer', kind: 'error' }) // no editor left to say it in
       }
     })
     return this.queue

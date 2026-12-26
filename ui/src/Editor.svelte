@@ -2,6 +2,7 @@
   import { invoke } from '@tauri-apps/api/core'
   import { onDestroy, tick, untrack } from 'svelte'
   import { designFrom, pack } from './design'
+  import Icon from './Icon.svelte'
   import { Keeper } from './keeper.svelte'
   import { copyTitle, readFile, slidesFrom, withVerses, type Found } from './notes'
   import Screen from './Screen.svelte'
@@ -13,7 +14,7 @@
   // onsaved gets the item as it is now, the title it had, and the song this editor was opened with; themeOf says which theme it will use; scheduled, whether it is in the schedule.
   let { kind: openedKind, song: openedSong, themes, themeOf, scheduled, onshow, onsaved, oncopy, ondesign, ondress, onschedule, ondeleted, onclose }: {
     kind: Written; song: Song; themes: Theme[]; themeOf: (item: Item) => Theme | null; scheduled: boolean
-    oncopy: (song: Song) => void; ondesign: (song: Song) => void; ondress: (slides: Slide[], at: number, use: (theme: number | null, slide: number | null) => void) => void; onschedule: (item: Item) => void
+    oncopy: (song: Song) => void; ondesign: (song: Song) => void; ondress: (words: () => [Slide, Theme | null][], at: number | null, use: (theme: number | null, slide: number | null) => unknown) => void; onschedule: (item: Item) => void
     onshow: (item: Item, at: number) => void; onsaved: (item: Item, was: string, opened: Song) => void; ondeleted: () => void; onclose: () => void
   } = $props()
 
@@ -44,6 +45,9 @@
   onDestroy(() => keeper.close())
 
   // Also called from Preview, when the one shown there is open here.
+  // What the chooser of slide designs shows.
+  const looks = (): [Slide, Theme | null][] => item.slides.length ? item.slides.map((s) => [s, themeFor(s, themes, theme)]) : [[{ text: title || 'Your words', caption: '' }, theme]]
+
   // slide: only for that one, or null for all of them, also those that had a design of their own.
   export function useTheme(id: number | null, slide: number | null) {
     if (slide === null) song.theme = id
@@ -53,6 +57,7 @@
       else song.lyrics = words
     }
     change()
+    return keeper.keep() // so Preview shows it at once
   }
 
   function change() {
@@ -182,7 +187,7 @@
       <option value={null}>Same theme as other {kind}s</option>
       {#each themes as t (t.id)}<option value={t.id}>{t.name}</option>{/each}
     </select>
-    <button onclick={() => ondress(item.slides.length ? item.slides : [{ text: title || 'Your words', caption: '' }], at, useTheme)} title="Shows these words in one of the ready-made slides, or in one of yours">Slide design</button>
+    <button onclick={() => ondress(looks, null, useTheme)} title="Shows these words in one of the ready-made slides, or in one of yours">Slide design</button>
   </div>
   <div class="edit-bar">
     {#if kind === 'song'}
@@ -209,11 +214,12 @@
       placeholder={kind === 'song' ? 'Type or paste the words.\n\nLeave an empty line to start a new slide.' : 'Paste the message or the sermon notes here, open a Word file, or type.\n\nEvery point becomes a slide, and John 3:16 becomes the verse.'}></textarea>
     <ol class="tiles" aria-label="Slides">
       {#each item.slides as s, i}
-        <li><button class="mini" class:here={i === at} aria-current={i === at} {@attach follow(i === at)} onclick={() => goTo(i)}>
+        <li class="design-tile"><button class="mini" class:here={i === at} aria-current={i === at} {@attach follow(i === at)} onclick={() => goTo(i)}>
           <Screen slide={s} theme={themeFor(s, themes, theme)} />
           <span class="strip"><span class="grow">{s.label ?? i + 1}</span>
             {#if fit(s.text, themeFor(s, themes, theme)?.size) < 3}<span title="So much text on one slide is hard to read from the back">Small letters</span>{/if}</span>
-        </button></li>
+        </button>
+        <button class="open" onclick={() => ondress(looks, i, useTheme)} aria-label="Design for slide {i + 1}" title="Give only this slide another design"><Icon name="themes" size={16} />Design</button></li>
       {:else}
         <li class="empty">The slides appear here as you type.</li>
       {/each}

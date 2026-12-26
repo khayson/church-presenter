@@ -1,6 +1,6 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "Church Presenter",
+  "productName": "Celer",
   "version": "0.1.0",
   "identifier": "org.churchpresenter.app",
   "build": {
@@ -15,7 +15,7 @@
         "label": "main",
         "create": false,
         "maximized": true,
-        "title": "Church Presenter",
+        "title": "Celer",
         "width": 1100,
         "height": 700,
         "minWidth": 900,

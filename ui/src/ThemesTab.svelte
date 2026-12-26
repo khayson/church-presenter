@@ -8,12 +8,13 @@
 
   let { themes = $bindable(), themeFor = $bindable() }: { themes: Theme[]; themeFor: ThemeFor } = $props()
 
-  let picked = $state(themes[0].id)
+  let picked = $state(themeFor.scripture)
   let designs: Designs
   const theme = $derived(themes.find((t) => t.id === picked) ?? themes[0])
 
   // Real words in both languages, so the letters that matter here are on show.
-  const sample = { text: 'For God so loved the world\nYɛda wo ase, Ɔsoro Hene', caption: 'John 3:16' }
+  const sample = { note: 'King James Version',
+    text: 'For God so loved the world\nYɛda wo ase, Ɔsoro Hene', caption: 'John 3:16' }
   const kinds: [keyof ThemeFor, string][] = [['scripture', 'Scripture'], ['song', 'Songs'], ['text', 'Text']]
 
   function copy() {
@@ -34,11 +35,11 @@
 
 <div class="themes">
   <ul class="tiles" aria-label="Themes">
-    <li><button onclick={() => designs.open([sample], 0, (look) => { if (look) picked = themeWith(themes, look) })}>Add from a slide design</button></li>
+    <li><button onclick={() => designs.open(() => [[sample, null]], null, (look) => { if (look) picked = themeWith(themes, look) })}>Add from a slide design</button></li>
     {#each themes as t (t.id)}
       {@const uses = kinds.filter(([kind]) => themeFor[kind] === t.id).map(([, name]) => name)}
       <li>
-        <button class="mini" class:active={t.id === theme.id} aria-pressed={t.id === theme.id} onclick={() => (picked = t.id)}>
+        <button class="mini" class:here={t.id === theme.id} aria-pressed={t.id === theme.id} onclick={() => (picked = t.id)}>
           <Screen small slide={sample} theme={t} />
           <span class="strip"><span class="grow">{t.name}</span>{uses.join(', ')}</span>
         </button>
@@ -80,6 +81,7 @@
     {#if theme.picture}
       <label>Cover the picture <input type="range" min="0" max="1" step="0.05" bind:value={theme.dim} /></label>
     {/if}
+    {#if !theme.parts}<label class="check"><input type="checkbox" bind:checked={() => !!theme.brush, (on) => (theme.brush = on)} />Celer style: reference on top, brush stroke, song or Bible at the bottom</label>{/if}
     <div class="buttons">
       <button type="button" onclick={copy}>Make a copy</button>
       <button type="button" disabled={themes.length === 1} onclick={remove}>Delete theme</button>
