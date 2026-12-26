@@ -56,6 +56,18 @@
       error = String(e)
     }
   }
+
+  async function addHymns() {
+    error = notice = ''
+    try {
+      const added = await invoke<number>('add_hymns')
+      notice = added ? `Added ${added} hymn${added === 1 ? '' : 's'}.` : 'All the hymns are already here.'
+      query = ''
+      await refresh()
+    } catch (e) {
+      error = String(e)
+    }
+  }
 </script>
 
 <div class="searchbar">
@@ -79,11 +91,14 @@
       <button class="now" aria-pressed={s.id === editing} onclick={() => onedit(s)} aria-label="Edit {s.title}" title="Edit"><Icon name="edit" size={16} /></button>
     </li>
   {:else}
-    <li class="empty">{query ? `No ${names[1]} match.` : kind === 'song' ? 'The song library is empty. Press New song to write or paste one.'
+    <li class="empty">{query ? `No ${names[1]} match.` : kind === 'song' ? 'The song library is empty. Press New song to write or paste one, or add the hymn book below.'
       : 'Announcements and sermons are kept here. Press New, then paste the message you were given, or open the Word file.'}</li>
   {/each}
 </ul>
 <div class="row">
   <span class="muted" role="status">{notice || `${songs.length} ${names[songs.length === 1 ? 0 : 1]}`}</span>
-  {#if kind === 'song'}<button onclick={importSongs}>Import from EasyWorship</button>{/if}
+  {#if kind === 'song'}
+    <button onclick={addHymns} title="Old hymns whose words are free to use. Your own songs stay as they are.">Add the hymn book</button>
+    <button onclick={importSongs}>Import from EasyWorship</button>
+  {/if}
 </div>

@@ -72,6 +72,20 @@ impl Songs {
         Ok(added)
     }
 
+    /// Adds the hymns whose title isn't here yet and returns how many: one that the church has changed is left alone.
+    pub fn add_hymns(&mut self) -> rusqlite::Result<usize> {
+        let tx = self.conn.transaction()?;
+        let mut added = 0;
+        for hymn in crate::hymns::all() {
+            added += tx.execute(
+                "INSERT INTO songs (title, lyrics) SELECT ?1, ?2 WHERE NOT EXISTS (SELECT 1 FROM songs WHERE title = ?1 COLLATE NOCASE)",
+                params![hymn.title, hymn.lyrics],
+            )?;
+        }
+        tx.commit()?;
+        Ok(added)
+    }
+
     pub fn delete(&self, id: i64) -> rusqlite::Result<()> {
         self.conn.execute("DELETE FROM songs WHERE id = ?1", [id])?;
         Ok(())
@@ -117,6 +131,16 @@ mod tests {
         assert_eq!(songs.import(&new).unwrap(), 2);
         assert_eq!(songs.import(&new).unwrap(), 0);
         assert_eq!(songs.list("").unwrap().len(), 2);
+    }
+
+    #[test]
+    fn the_hymn_book_leaves_the_churchs_own_version_alone() {
+        let mut songs = library();
+        songs.save(&song("amazing grace", "Our own words")).unwrap();
+        let added = songs.add_hymns().unwrap();
+        assert_eq!(added, crate::hymns::all().len() - 1);
+        assert_eq!(songs.list("Our own words").unwrap().len(), 1);
+        assert_eq!(songs.add_hymns().unwrap(), 0);
     }
 
     #[test]

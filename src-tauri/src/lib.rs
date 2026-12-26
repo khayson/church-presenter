@@ -1,5 +1,6 @@
 mod bible;
 mod easyworship;
+mod hymns;
 mod reference;
 mod safe;
 mod sermons;
@@ -285,6 +286,12 @@ fn import_easyworship(path: String, state: State<AppState>) -> Result<(usize, us
     Ok((found.len(), added))
 }
 
+/// Puts the hymn book in the song library. Returns how many hymns were not there yet.
+#[tauri::command]
+fn add_hymns(state: State<AppState>) -> Result<usize, String> {
+    state.songs.lock().unwrap().add_hymns().map_err(|e| e.to_string())
+}
+
 /// The library for a kind of item: "song", "text" for announcements, or "design".
 /// 'a says the library lives as long as the state it is borrowed from.
 fn library<'a>(kind: &str, state: &'a State<AppState>) -> &'a Mutex<Songs> {
@@ -473,8 +480,12 @@ fn open_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     for (name, called) in [("songs", "Your songs"), ("texts", "Your texts"), ("designs", "Your slides"), ("sermons", "The transcripts")] {
         notes.extend(safe::look_after(&data, name, called)?); // nothing is added when all is well
     }
-    let songs = Songs::open(&data.join("songs.sqlite"))
+    let first_time = !data.join("songs.sqlite").exists();
+    let mut songs = Songs::open(&data.join("songs.sqlite"))
         .map_err(|e| format!("cannot open the song library in {}: {e}", data.display()))?;
+    if first_time {
+        songs.add_hymns()?; // only once: a hymn that the church deletes stays deleted
+    }
     let texts = Songs::open(&data.join("texts.sqlite"))
         .map_err(|e| format!("cannot open the text library in {}: {e}", data.display()))?;
     let designs = Songs::open(&data.join("designs.sqlite"))
@@ -524,7 +535,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             search, bibles, books, adjacent, set_output, get_output, screens, place_output, write_text, read_schedule,
-            list_songs, save_song, delete_song, import_easyworship, start_speech, stop_speech, transcribe, detect,
+            list_songs, save_song, delete_song, import_easyworship, add_hymns, start_speech, stop_speech, transcribe, detect,
             add_line, list_sermons, sermon_lines, rename_sermon, correct_sermon, delete_sermon, usb_drive,
             start_notes, keep_settings, kept_settings
         ])
