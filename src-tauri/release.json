@@ -19,6 +19,7 @@
         "silent": true
       },
       "nsis": {
+        "compression": "zlib",
         "installerIcon": "icons/icon.ico",
         "installerHooks": "installer.nsh"
       }
