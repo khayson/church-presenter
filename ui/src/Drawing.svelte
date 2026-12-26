@@ -16,7 +16,9 @@
   export const placeOf = (p: Part) => `left:${u(p.x)};top:${u(p.y)};width:${u(p.w)};height:${u(p.h)};transform:rotate(${p.turn}deg);`
   export const styleOf = (p: Part) => placeOf(p) + `opacity:${p.opacity};` + (p.type === 'text'
     ? `font-family:'${p.font}','Noto Sans Variable',sans-serif;font-size:${u(p.size)};font-weight:${p.weight};color:${p.color};text-align:${p.align};` +
-      `justify-content:${{ top: 'flex-start', center: 'center', bottom: 'flex-end' }[p.place]};` + (p.shadow ? `text-shadow:0 ${u(0.15)} ${u(0.6)} #000c;` : '')
+      `justify-content:${{ top: 'flex-start', center: 'center', bottom: 'flex-end' }[p.place]};` + (p.shadow ? `text-shadow:0 ${u(0.15)} ${u(0.6)} #000c;` : '') +
+      (p.lines ? `line-height:${p.lines};` : '') + (p.gap ? `letter-spacing:${p.gap}em;` : '') + (p.caps ? 'text-transform:uppercase;' : '') +
+      (p.italic ? 'font-style:italic;font-synthesis:style;' : '') + (p.underline ? 'text-decoration:underline;' : '')
     : p.type === 'graphic' ? '' : `border-radius:${p.type === 'shape' && p.round ? '50%' : u(p.corner)};` + (p.type === 'shape' ? `background:${p.fade ? `linear-gradient(to ${p.fade},${p.color},transparent)` : p.color};` : ''))
 </script>
 
@@ -27,7 +29,7 @@
 <div class="drawing">
   {#each design.parts as p, i}
     {#if p.type === 'text'}
-      <div class="part words-part" data-i={i} style={styleOf(p)} style:visibility={i === hide ? 'hidden' : null}><span>{p.text}</span></div>
+      <div class="part words-part" data-i={i} style={styleOf(p)} style:visibility={i === hide ? 'hidden' : null}><span style:white-space={p.underline ? 'pre-line' : null}>{p.text}</span></div>
     {:else if p.type === 'picture'}
       <img class="part" data-i={i} style={styleOf(p)} style:object-fit={p.fill ? 'cover' : 'contain'} src={url(p.path)} alt="" />
     {:else if p.type === 'graphic'}

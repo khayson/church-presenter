@@ -1,11 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { arrow, designFrom, lookOf, designItem, handles, HEIGHT, lineUp, newShape, newText, pack, resize, snap, turnTo, unpack } from '../src/design.ts'
+import { arrow, designFrom, fitted, layoutOf, lookOf, makeRoom, designItem, handles, HEIGHT, lineUp, newShape, newText, pack, resize, snap, turnTo, unpack } from '../src/design.ts'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { GRAPHICS } from '../src/graphics.ts'
 import { PHOTOS, photoUrl } from '../src/photos.ts'
 import { TEMPLATES } from '../src/templates.ts'
-import { PHOTO_THEMES, STARTERS, themeWith, withPhotoThemes } from '../src/themes.ts'
+import { CELER, PHOTO_THEMES, STARTERS, themeWith, withPhotoThemes } from '../src/themes.ts'
 import { fit, parseSchedule, scheduleText } from '../src/types.ts'
 
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} is not ${b}`)
@@ -50,6 +50,43 @@ test('any words can be shown in a slide design', () => {
   const list = lookOf('Announcements', TEMPLATES.find((t) => t.name === 'Announcements')!.make())
   assert.ok(list.room!.y > 10) // under the blue bar
   assert.equal(lookOf('Empty', { background: '#ffffff', picture: null, dim: 0, parts: [] }).color, '#101418')
+})
+
+test('a text style only changes how words look', () => {
+  const verse = { text: 'For God so loved the world', caption: 'John 3:16', note: 'King James Version' }
+  const texts = (d: ReturnType<typeof designFrom>) => d.parts.flatMap((p) => (p.type === 'text' ? [p] : []))
+  for (const start of [{ ...CELER, id: 1 }, STARTERS[1], { ...lookOf('Sermon', TEMPLATES.find((t) => t.name === 'Sermon')!.make()), id: 1 }]) {
+    const layout = layoutOf(verse, start, fit)
+    const words = layout.parts.find((p) => p.type === 'text' && p.role === 'words')!
+    Object.assign(words, { x: 40, y: 30, w: 50, h: 20, color: '#ff0000', size: 5, text: '' })
+    const theme = { ...start, layout }
+    const d = designFrom(verse, theme, fit), [first] = texts(d).filter((p) => p.role === 'words')
+    assert.deepEqual([first.text, first.x, first.color], [verse.text, 40, '#ff0000'], start.name)
+    assert.ok(texts(d).some((p) => p.text === 'John 3:16'), start.name)
+    // A long verse gets smaller instead of running out of its box, and is still whole.
+    const long = 'word '.repeat(80).trim(), small = texts(designFrom({ ...verse, text: long }, theme, fit)).find((p) => p.role === 'words')!
+    assert.equal(small.text, long)
+    assert.ok(small.size < 5 && small.size >= 1, start.name)
+    // Opened again, it has the size that was asked for, not the smaller one.
+    assert.equal(texts(layoutOf({ ...verse, text: long }, theme, fit)).find((p) => p.role === 'words')!.size, 5)
+  }
+})
+
+test('larger words take the room there is, but not that of the reference', () => {
+  const words = newText({ x: 10, y: 22, w: 80, h: 10 }, 'word '.repeat(30).trim(), { size: 6, role: 'words' })
+  const above = newText({ x: 10, y: 9, w: 80, h: 3 }, 'John 3:16'), below = newText({ x: 10, y: 50, w: 80, h: 2 }, 'KJV')
+  const box = makeRoom(words, [above, below], fit)
+  assert.ok(box.h > 10 && box.y >= 13.5 && box.y + box.h <= 48.5 + 1e-9, JSON.stringify(box))
+  assert.deepEqual(makeRoom({ ...words, size: 2 }, [above, below], fit), { x: 10, y: 22, w: 80, h: 10 }) // enough already
+})
+
+test('a style made for a song still shows the reference of a verse, unless it was taken off', () => {
+  const layout = layoutOf({ text: 'Amazing grace', caption: '' }, STARTERS[0], fit), theme = { ...STARTERS[0], layout }
+  const verse = { text: 'Jesus wept.', also: 'Yesu suiɛ.', caption: 'John 11:35' }
+  const shown = (t: typeof theme) => designFrom(verse, t, fit).parts.map((p) => p.type === 'text' && p.text)
+  assert.deepEqual(shown(theme), ['Jesus wept.\n\nYesu suiɛ.', 'John 11:35']) // and the second language
+  assert.deepEqual(shown({ ...theme, layout: { ...layout, hidden: ['caption', 'also'] } }), ['Jesus wept.'])
+  assert.equal(fitted(layout.parts, fit).length, layout.parts.length)
 })
 
 test('the same slide design is one theme', () => {

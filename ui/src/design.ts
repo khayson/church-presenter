@@ -9,7 +9,12 @@ type Common = Box & { turn: number; opacity: number } // turn in degrees
 export type TextPart = Common & {
   type: 'text'; text: string; font: string; size: number; weight: number; color: string
   align: 'left' | 'center' | 'right'; place: 'top' | 'center' | 'bottom'; shadow: boolean
+  caps?: boolean; italic?: boolean; underline?: boolean; gap?: number; lines?: number // gap between letters, in letter sizes; lines = line height, 1.2 unless set
+  role?: Role // in a text style: the place of these words, which are filled in for every slide
 }
+export type Role = 'words' | 'also' | 'caption' | 'note'
+// hidden: what the church took off on purpose. Without it, a reference that has no place is still shown.
+export type Layout = Design & { hidden?: Role[] }
 export type ShapePart = Common & { type: 'shape'; round: boolean; color: string; corner: number; fade?: 'left' | 'right' | 'top' | 'bottom' } // round = circle or oval; fade = gone by that side
 export type PicturePart = Common & { type: 'picture'; path: string; fill: boolean; corner: number } // fill = cut off what sticks out
 export type GraphicPart = Common & { type: 'graphic'; name: string; colors: string[] }
@@ -59,7 +64,8 @@ export function readable(background: string): string {
 }
 
 // Lays out a slide of words the way its theme shows it: in the slide design the theme was made from, or plainly. size is fit() from types.ts.
-export function designFrom(s: Slide, theme: Theme | null, size: (text: string, max?: number, w?: number, h?: number) => number): Design {
+export function designFrom(s: Slide, theme: Theme | null, size: Fit): Design {
+  if (theme?.layout) return fill(theme.layout, s, size)
   const look = { font: theme?.font ?? FONTS[0], color: theme?.color ?? '#ffffff', align: theme?.align ?? 'center' }
   const { x, y, w, h } = theme?.room ?? { x: 4, y: 4, w: 92, h: 48.25 }
   const room = s.caption ? h - 7.25 : h
@@ -69,12 +75,76 @@ export function designFrom(s: Slide, theme: Theme | null, size: (text: string, m
   const most = theme?.room ? Math.min(...[s.text, s.also ?? ''].map((t) => size(t, theme.size, (w * 0.93) / wider, s.also ? room / 2 - 1 : room)))
     : size(s.also ? `${s.text}\n\n${s.also}` : s.text, theme?.size, 92 / wider) * inside
   const words = { ...look, size: Math.round(most * 10) / 10, weight: theme?.weight ?? 500 }
+  if (theme?.brush) return brushed(s, theme, words, size)
   const parts: Part[] = s.also // two languages meet in the middle
-    ? [newText({ x, y, w, h: room / 2 - 1 }, s.text, { ...words, place: 'bottom' }),
-       newText({ x, y: y + 1 + room / 2, w, h: room / 2 - 1 }, s.also, { ...words, place: 'top', opacity: 0.85 })]
-    : [newText({ x, y, w, h: room }, s.text, { ...words, place: theme?.place ?? 'center' })]
-  if (s.caption) parts.push(newText({ x, y: y + h - 5.75, w, h: 6 }, s.caption, { ...look, size: 3.2 * inside, opacity: 0.8 }))
+    ? [newText({ x, y, w, h: room / 2 - 1 }, s.text, { ...words, place: 'bottom', role: 'words' }),
+       newText({ x, y: y + 1 + room / 2, w, h: room / 2 - 1 }, s.also, { ...words, place: 'top', opacity: 0.85, role: 'also' })]
+    : [newText({ x, y, w, h: room }, s.text, { ...words, place: theme?.place ?? 'center', role: 'words' })]
+  if (s.caption) parts.push(newText({ x, y: y + h - 5.75, w, h: 6 }, s.caption, { ...look, size: 3.2 * inside, opacity: 0.8, role: 'caption' }))
   return { background: theme?.background ?? '#000000', picture: theme?.picture ?? null, dim: theme?.dim ?? 0.5, parts: [...(theme?.parts ?? []), ...parts] }
+}
+
+type Fit = (text: string, max?: number, w?: number, h?: number) => number
+
+// The Celer look with every piece in a place of its own; Screen.svelte lets it flow with the words instead.
+function brushed(s: Slide, theme: Theme, words: Partial<TextPart>, size: Fit): Design {
+  const label = { font: 'Archivo Variable', weight: 800, color: theme.color, caps: true, gap: 0.3 } as const
+  const stroke = (box: Box, opacity: number) => newGraphic(box, 'Brush stroke', [theme.color], { opacity })
+  const box = s.caption ? { x: 9.4, y: 16.5, w: 81, h: s.also ? 15 : 29 } : { x: 4, y: 7, w: 92, h: s.also ? 16 : 33 }
+  const text = { ...words, size: theme.size, align: s.caption ? 'left' as const : theme.align, place: s.caption ? 'top' as const : 'center' as const }
+  const parts: Part[] = [newText(box, s.text, { ...text, role: 'words' })]
+  if (s.also) parts.push(newText({ ...box, y: box.y + box.h + 1 }, s.also, { ...text, opacity: 0.85, role: 'also' }))
+  if (s.caption) parts.push(newText({ x: 9.4, y: 9.5, w: 81, h: 2.6 }, s.caption, { ...label, size: 1.9, role: 'caption' }), stroke({ x: 9.4, y: 13, w: 17.7, h: 1.3 }, 1))
+  else parts.push(stroke({ x: 40.2, y: 43.5, w: 19.5, h: 1.4 }, 0.35))
+  if (s.note) parts.push(newText({ x: s.caption ? 9.4 : 4, y: 50.5, w: s.caption ? 81 : 92, h: 1.6 }, s.note, { ...label, size: 1.1, opacity: 0.55, align: s.caption ? 'left' : 'center', role: 'note' }))
+  const d: Design = { background: theme.background, picture: theme.picture, dim: theme.dim, parts }
+  return { ...d, parts: fitted(d.parts, size) }
+}
+
+// Words as large as was asked for, or smaller when there is not enough room in their box. Both languages get the same size.
+export function fitted(parts: Part[], size: Fit): Part[] {
+  const room = (p: TextPart) => size(p.text, p.size, (p.w * 0.97) / (wide(p.font) * (p.caps ? 1.25 : 1) * (1 + (p.gap ?? 0) / 0.56)), (p.h * 1.3) / (p.lines ?? 1.2))
+  const long = parts.filter((p): p is TextPart => p.type === 'text' && (p.role === 'words' || p.role === 'also') && !!p.text)
+  const [words, also] = [long.find((p) => p.role === 'words'), long.find((p) => p.role === 'also')]
+  // One that was made smaller than the other on purpose stays so.
+  const by = Math.min(1, ...long.map((p) => room(p) / p.size))
+  return parts.map((p) => (p === words || p === also ? { ...(p as TextPart), size: Math.round((p as TextPart).size * by * 100) / 100 } : p))
+}
+
+// Words asked to be larger than their box allows: the box gets higher first, up to what is above and below it.
+export function makeRoom(p: TextPart, others: Part[], size: Fit): Box {
+  const box = { x: p.x, y: p.y, w: p.w, h: p.h }
+  const beside = others.filter((o) => o.x < p.x + p.w && o.x + o.w > p.x)
+  const top = Math.max(2, ...beside.filter((o) => o.y + o.h <= p.y + 1).map((o) => o.y + o.h + 1.5))
+  const bottom = Math.min(HEIGHT - 2, ...beside.filter((o) => o.y >= p.y + p.h - 1).map((o) => o.y - 1.5))
+  const small = () => (fitted([{ ...p, ...box }], size)[0] as TextPart).size < p.size
+  for (let i = 0; i < 200 && small(); i++) {
+    const down = box.y + box.h < bottom, up = box.y > top
+    if (!down && !up) break
+    // From where the words start: down when they are at the top, up when at the bottom, both ways from the middle.
+    if (up && (!down || p.place === 'bottom' || (p.place === 'center' && i % 2))) { const by = Math.min(0.5, box.y - top); box.y -= by; box.h += by }
+    else box.h += Math.min(0.5, bottom - box.y - box.h)
+  }
+  return box
+}
+
+// Puts the words of a slide in the places a text style has for them.
+export function fill(layout: Layout, s: Slide, size: Fit): Design {
+  const has = (role: Role) => layout.parts.some((p) => p.type === 'text' && p.role === role)
+  const texts: Record<Role, string> = { words: s.also && !has('also') && !layout.hidden?.includes('also') ? `${s.text}\n\n${s.also}` : s.text, also: s.also ?? '', caption: s.caption, note: s.note ?? '' }
+  const parts = layout.parts.flatMap((p): Part[] => (p.type !== 'text' || !p.role ? [p] : texts[p.role] ? [{ ...p, text: texts[p.role] }] : []))
+  const main = layout.parts.find((p) => p.type === 'text' && p.role === 'words') as TextPart | undefined
+  if (main && s.caption && !has('caption') && !layout.hidden?.includes('caption'))
+    parts.push(newText({ x: main.x, y: HEIGHT - 7, w: main.w, h: 5 }, s.caption, { font: main.font, color: main.color, align: main.align, size: 3, opacity: 0.8 }))
+  return { background: layout.background, picture: layout.picture, dim: layout.dim, parts: fitted(parts, size) }
+}
+
+// What the text style editor starts with: the slide as it looks now, with the size its words may have when there is room.
+export function layoutOf(s: Slide, theme: Theme | null, size: Fit): Layout {
+  const d = designFrom(s, theme, size)
+  const most = (p: TextPart) => (theme?.layout?.parts.find((q) => q.type === 'text' && q.role === p.role) as TextPart | undefined)?.size
+    ?? (theme?.room || theme?.brush ? theme.size : Math.round((theme?.size ?? 6) * 9.2) / 10)
+  return structuredClone({ ...d, hidden: theme?.layout?.hidden, parts: d.parts.map((p) => (p.type === 'text' && (p.role === 'words' || p.role === 'also') ? { ...p, size: most(p) } : p)) })
 }
 
 // A theme made from a slide design, so verses, songs and texts can be shown in it. Its own words are left out; the other words

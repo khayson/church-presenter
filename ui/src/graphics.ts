@@ -100,6 +100,7 @@ export const GRAPHICS: Record<string, Graphic> = {
     return `<g transform="translate(${x} ${y}) rotate(${-60 + chance(k) * 120}) scale(.62)">${draw(7, (i) => leaf(0, -i * 7, 26 - i * 2, 4, -34, k % 2 ? 'b' : 'c') + leaf(0, -i * 7, 26 - i * 2, 4, -146, k % 2 ? 'b' : 'c'))}</g>`
   })),
 
+  'Brush stroke': frame(['#ffffff'], pen('M3 11C60 1.5 130 1 197 5.5', 3.6, 'a', 'stroke-linecap="round"'), [200, 14]),
   'Ribbon': frame(['#b3282d', '#7d1a20'], path('M0 26H24V74H0L10 50zM200 26H176V74H200L190 50z', 'b') + path('M14 12H186V62H14z', 'a') + path('M14 62H24V74zM186 62H176V74z', 'b', 'style="filter:brightness(.6)"'), [200, 80]),
   'Seal': frame(['#e9b44c'], path(`M${range(48).map((i) => around(50, 50, i % 2 ? 45 : 50, i * 7.5)).join('L')}z`, 'a'), [100, 100], 'whole'),
   'Arch': frame(['#ffffff'], path('M0 140V50A50 50 0 0 1 100 50V140z', 'a'), [100, 140]),

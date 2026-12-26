@@ -27,7 +27,7 @@
     if (!untrack(() => paused)) player.play().catch(() => {}) // a video that has ended does not start again by itself
   })
 
-  const design = $derived(black || logo ? undefined : slide?.design ?? (slide && !slide.media && theme?.parts ? designFrom(slide, theme, fit) : undefined))
+  const design = $derived(black || logo ? undefined : slide?.design ?? (slide && !slide.media && (theme?.parts || theme?.layout) ? designFrom(slide, theme, fit) : undefined))
   const themed = $derived(!black && !logo && slide && !slide.media && !design ? theme : null)
   const place = { top: 'flex-start', center: 'center', bottom: 'flex-end' }
 </script>

@@ -45,6 +45,7 @@ struct Theme {
     place: String,           // top, center or bottom
     brush: Option<bool>,     // the Celer look: reference above the verse, a brush stroke, the note at the bottom
     parts: Option<serde_json::Value>, // from a slide design: its shapes and pictures; only the UI reads these two
+    layout: Option<serde_json::Value>, // the whole slide laid out by hand, with places for the words
     room: Option<serde_json::Value>,  // and the space it leaves for the words
 }
 

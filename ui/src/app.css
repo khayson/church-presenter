@@ -334,6 +334,8 @@ input[type='color'] { width: 64px; height: 36px; padding: 2px; background: var(-
 .designs > :not(.head, .popover) { margin: 0 14px 10px; }
 .bench-top { display: flex; flex-wrap: wrap; gap: 6px 18px; }
 .workbench { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(7rem, 10rem) minmax(0, 1fr) minmax(13rem, 17rem); gap: 14px; }
+/* One slide, so no list of slides. */
+.workbench.single { grid-template-columns: minmax(0, 1fr) minmax(15rem, 19rem); }
 .deck-list { min-height: 0; display: flex; flex-direction: column; gap: 8px; }
 .deck-list .tiles { grid-template-columns: minmax(0, 1fr); }
 .deck-list .buttons { gap: 4px; }
@@ -384,8 +386,6 @@ svg.part * { pointer-events: none; } /* a click counts for the whole drawing */
 @container (width < 27rem) { .preview .head h2 { display: none; } } /* the title and its buttons say enough */
 .preview .head button { min-height: 32px; padding: 0 10px; }
 .correct, .correct label { display: grid; gap: 4px; }
-.stagebox .correct { margin-top: 10px; }
-.stagebox:has(.correct) .screen { width: min(100%, max(13rem, calc((100cqh - 22rem) * 1.78))); } /* room for the words */
 .correct textarea { width: 100%; field-sizing: content; min-height: 3.2em; resize: none; line-height: 1.5; } /* as high as its words */
 .reading .correct { margin-top: 10px; }
 .reading .num { user-select: none; } /* times are not copied into slides */
@@ -400,7 +400,7 @@ svg.part * { pointer-events: none; } /* a click counts for the whole drawing */
 .design-tile { position: relative; }
 .design-tile .open { position: absolute; top: 6px; right: 6px; min-height: 32px; padding: 0 9px; }
 .design-tile .open[aria-pressed='true'] { outline: 2px solid #fff; }
-@container (width < 44rem) { .workbench { grid-template-columns: 6.5rem minmax(0, 1fr) 12rem; gap: 10px; } }
+@container (width < 44rem) { .workbench { grid-template-columns: 6.5rem minmax(0, 1fr) 12rem; gap: 10px; } .workbench.single { grid-template-columns: minmax(0, 1fr) 14rem; } }
 
 /* Projector output: the shared screen fills the whole window. */
 .live { height: 100vh; background: #000; cursor: none; }

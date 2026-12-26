@@ -4,9 +4,9 @@
   import Photos from './Photos.svelte'
   import Screen from './Screen.svelte'
   import { FONTS, fontName, themeWith, type ThemeFor } from './themes'
-  import type { Theme } from './types'
+  import type { Slide, Theme } from './types'
 
-  let { themes = $bindable(), themeFor = $bindable() }: { themes: Theme[]; themeFor: ThemeFor } = $props()
+  let { themes = $bindable(), themeFor = $bindable(), onstyle }: { themes: Theme[]; themeFor: ThemeFor; onstyle: (theme: Theme, slide: Slide) => void } = $props()
 
   let picked = $state(themeFor.scripture)
   let designs: Designs
@@ -49,10 +49,10 @@
 
   <div class="stand">
     <div class="easel"><Screen slide={sample} {theme} /></div>
-    <section class="backgrounds" aria-label="Background pictures">
+    {#if !theme.layout}<section class="backgrounds" aria-label="Background pictures">
       <h3>Background picture for {theme.name}</h3>
       <Photos current={theme.picture} onpick={(path) => (theme.picture = path)} />
-    </section>
+    </section>{/if}
   </div>
 
   <form class="fields" onsubmit={(e) => e.preventDefault()}>
@@ -65,6 +65,8 @@
           onchange={() => (themeFor[kind] = theme.id)} />{name}</label>
       {/each}
     </fieldset>
+    <div class="buttons"><button type="button" class="primary" onclick={() => onstyle(theme, sample)}>Edit the slide freely</button></div>
+    {#if theme.layout}<p class="muted">This theme was laid out by hand. Its letters, colours and picture are changed there.</p>{:else}
     <label>Font
       <select bind:value={theme.font}>{#each FONTS as f}<option value={f}>{fontName(f)}</option>{/each}</select>
     </label>
@@ -82,6 +84,7 @@
       <label>Cover the picture <input type="range" min="0" max="1" step="0.05" bind:value={theme.dim} /></label>
     {/if}
     {#if !theme.parts}<label class="check"><input type="checkbox" bind:checked={() => !!theme.brush, (on) => (theme.brush = on)} />Celer style: reference on top, brush stroke, song or Bible at the bottom</label>{/if}
+    {/if}
     <div class="buttons">
       <button type="button" onclick={copy}>Make a copy</button>
       <button type="button" disabled={themes.length === 1} onclick={remove}>Delete theme</button>

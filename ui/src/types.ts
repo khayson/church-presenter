@@ -1,4 +1,4 @@
-import type { Box, Design, Part } from './design.ts'
+import type { Box, Layout, Design, Part } from './design.ts'
 
 // Verse mirrors the Rust `Verse` in src-tauri/src/bible.rs, Song mirrors songs.rs; Slide and Output mirror src-tauri/src/lib.rs.
 export type Verse = { bible?: string; book: number; book_name: string; chapter: number; verse: number; text: string; also?: Also | null }
@@ -13,6 +13,7 @@ export type Theme = {
   id: number; name: string; font: string; weight: number; size: number; color: string
   background: string; picture: string | null; dim: number; align: 'left' | 'center' | 'right'; place: 'top' | 'center' | 'bottom'
   brush?: boolean // the Celer look: the reference above the verse, a brush stroke, and the note at the bottom
+  layout?: Layout // made in the text style editor: a whole slide with places for the words; the fields above are then not used
   parts?: Part[]; room?: Box // made from a slide design: its shapes and pictures, and the space they leave for the words
 }
 export type Output = {

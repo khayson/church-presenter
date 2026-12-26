@@ -32,6 +32,7 @@ The team is new to Rust: keep Rust simple and readable, no clever generics or ma
 4. Phone remote, Twi speech recognition (songs and media libraries are already in, built early on request)
 
 ## Rules
+- The words of a Bible verse are never editable in the app; only their look is (Theme.layout, the text style editor)
 - Every feature must be usable in a real service before the next phase starts
 - Add a test for every parser and any database code
 - Read docs/design.md before changing how anything looks

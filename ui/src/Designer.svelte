@@ -1,7 +1,7 @@
 <script lang="ts">
   import { convertFileSrc, invoke } from '@tauri-apps/api/core'
   import { flushSync, onDestroy, onMount, untrack } from 'svelte'
-  import { arrow, designFrom, handles, designItem, designSlide, HEIGHT, lineUp, newGraphic, newPicture, newShape, newText, pack, readable, resize, snap, turnTo, unpack, wordsOf, type Box, type Design, type Part } from './design'
+  import { arrow, designFrom, fitted, handles, designItem, designSlide, HEIGHT, lineUp, makeRoom, newGraphic, newPicture, newShape, newText, pack, readable, resize, snap, turnTo, unpack, wordsOf, type Box, type Design, type Layout, type Part, type Role, type TextPart } from './design'
   import type Designs from './Designs.svelte'
   import Drawing, { placeOf, styleOf } from './Drawing.svelte'
   import { GRAPHICS } from './graphics'
@@ -14,15 +14,17 @@
   import { load } from './store'
   import { TEMPLATES } from './templates'
   import { FONTS, fontName } from './themes'
-  import { fit, scriptureItem, type Item, type Song, type Theme, type Verse } from './types'
+  import { fit, scriptureItem, type Item, type Slide, type Song, type Theme, type Verse } from './types'
 
   // Lays slides out by hand. It takes the place of the library and the live display; the output and the schedule stay in reach.
-  let { song: openedSong, scheduled, onshow, onsaved, oncopy, ondress, onschedule, ondeleted, onclose }: {
-    song: Song; scheduled: boolean; onshow: (item: Item, at: number) => void; onsaved: (item: Item, was: string, opened: Song) => void
+  // style: only how a slide's words look is edited, never the words themselves. uses are the things the style can be used for.
+  let { style: openedStyle, song: openedSong, scheduled, onshow, onsaved, oncopy, ondress, onschedule, ondeleted, onclose }: {
+    style?: { title: string; slide: Slide; uses: { name: string; use: (layout: Layout) => unknown }[] }; song: Song; scheduled: boolean; onshow: (item: Item, at: number) => void; onsaved: (item: Item, was: string, opened: Song) => void
     oncopy: (song: Song) => void; ondress: Designs['open']; onschedule: (item: Item) => void; ondeleted: () => void; onclose: () => void
   } = $props()
 
   const opened = untrack(() => openedSong)
+  const look = untrack(() => openedStyle)
   let title = $state(opened.title)
   const kept = unpack(opened.lyrics)
   let slides: Design[] = $state(kept.length ? kept : [TEMPLATES[1].make()])
@@ -35,7 +37,7 @@
   let canvas: HTMLElement
   let width = $state(0) // of the slide, in pixels
   let cursor = $state('') // while something is dragged
-  let newSlide: HTMLElement
+  let newSlide: HTMLElement | undefined = $state()
   let layouts: HTMLElement
   let graphics: HTMLElement
   let pictures: HTMLElement
@@ -49,8 +51,24 @@
   const named = () => title.trim() || `Slides, ${sunday()}`
   const now = (): Song => ({ id: keeper.id, title: named(), lyrics: pack($state.snapshot(slides)), theme: null })
   const keeper = new Keeper('design', opened, now, (kept, was) => onsaved(designItem(kept), was, opened))
+  const keep = () => { if (!look) keeper.change() } // a style is only kept when it is used for something
   onDestroy(() => keeper.close())
   onMount(() => { if (!kept.length) layouts.showPopover({ source: newSlide }) }) // new slides start with choosing how the first one looks
+
+  // The words of a style belong to the song or the Bible. They are drawn as large as their box allows.
+  const fixed = $derived(look && part?.type === 'text' ? part.role : undefined)
+  const drawnSlide = $derived(look ? { ...slide, parts: fitted(slide.parts, fit) } : slide)
+  const roles: Record<Role, string> = { words: 'Words', also: 'Second language', caption: 'Reference', note: 'Bible or song' }
+  const own = (p: Part) => (look && p.type === 'text' && p.role ? p.role : undefined)
+  async function use(by: (layout: Layout) => unknown) {
+    const layout = $state.snapshot(slides[0]) as Layout
+    const there = new Set(layout.parts.flatMap((p) => (p.type === 'text' && p.role ? [p.role] : [])))
+    const shown: [Role, string | undefined][] = [['also', look!.slide.also], ['caption', look!.slide.caption], ['note', look!.slide.note]]
+    layout.hidden = [...new Set([...(layout.hidden ?? []), ...shown.filter(([, text]) => text).map(([role]) => role)])].filter((r) => !there.has(r))
+    layout.parts = layout.parts.map((p) => (own(p) ? { ...(p as TextPart), text: '' } : p))
+    await by(layout)
+    onclose()
+  }
 
   // The words of one slide, or of all, in another design. What was put on by hand goes; Undo brings it back.
   function dress(look: Omit<Theme, 'id'> | null, only: number | null) {
@@ -73,14 +91,14 @@
   // Called after every change; what names the thing that may still be changing.
   function changed(what = '') {
     flushSync() // so the words can be measured
-    grow()
+    grow(what)
     const next = pack($state.snapshot(slides))
     if (next === current) return
     if (!what || what !== last.what || Date.now() - last.time > 1000) past = [...past, current].slice(-100)
     last = { what, time: Date.now() }
     future = []
     current = next
-    keeper.change()
+    keep()
   }
 
   function travel(back: boolean) {
@@ -93,12 +111,13 @@
     slides = unpack(to)
     at = Math.min(at, slides.length - 1)
     pick(-1)
-    keeper.change()
+    keep()
   }
 
   // A text box becomes higher when its words need it, so nothing is typed out of sight.
-  function grow() {
+  function grow(what: string) {
     if (part?.type !== 'text') return
+    if (fixed === 'words' || fixed === 'also') return void (what.includes('Size') && Object.assign(part, round(makeRoom($state.snapshot(part) as TextPart, slide.parts.filter((p) => p !== part), fit))))
     const words = canvas.querySelector<HTMLElement>(`[data-i="${picked}"] span`)
     const more = words ? (words.offsetHeight / canvas.clientWidth) * 100 - part.h : 0
     if (more <= 0.05) return
@@ -202,10 +221,10 @@
   // Parts
   let copied: Part | null = null
   function paste(p: Part | null, by = 2) {
-    if (p) add({ ...$state.snapshot(p), x: p.x + by, y: p.y + by } as Part)
+    if (p && !own(p)) add({ ...$state.snapshot(p), x: p.x + by, y: p.y + by } as Part)
   }
   function removePart() {
-    if (!part) return
+    if (!part || fixed === 'words') return
     slide.parts.splice(picked, 1)
     pick(-1)
     changed()
@@ -279,7 +298,7 @@
     const i = document.elementsFromPoint(e.clientX, e.clientY).flatMap((el) => (el as HTMLElement).dataset?.i ?? []).map(Number).find((i) => slide.parts[i].type === 'text')
     if (i === undefined) return
     pick(i)
-    typing = true
+    typing = !fixed
   }
 
   function canvasKey(e: KeyboardEvent) {
@@ -297,8 +316,8 @@
     else if (key === 'Delete' || key === 'Backspace') removePart()
     else if (key === 'ctrl+d') paste(part)
     else if (key === 'ctrl+c') copied = $state.snapshot(part) as Part
-    else if (key === 'ctrl+x') { copied = $state.snapshot(part) as Part; removePart() }
-    else if (key === 'Enter' && part.type === 'text') typing = true
+    else if (key === 'ctrl+x' && !fixed) { copied = $state.snapshot(part) as Part; removePart() }
+    else if (key === 'Enter' && part.type === 'text') typing = !fixed
     else if (key.startsWith('Arrow')) {
       if (key === 'ArrowLeft') part.x -= by
       if (key === 'ArrowRight') part.x += by
@@ -342,24 +361,27 @@
   }
   async function remove() { if (await keeper.remove(named())) ondeleted() }
 
-  if (!opened.id && kept.length) keeper.change() // a copy, or slides made from a text, are kept at once
-  const nameOf = (p: Part) => (p.type === 'text' ? p.text.trim().split('\n')[0] || 'Empty text' : p.type === 'picture' ? 'Picture' : p.type === 'graphic' ? p.name : p.round ? 'Circle' : p.fade ? 'Fade' : 'Rectangle')
+  if (!opened.id && kept.length) keep() // a copy, or slides made from a text, are kept at once
+  const nameOf = (p: Part) => own(p) ? roles[own(p)!] : (p.type === 'text' ? p.text.trim().split('\n')[0] || 'Empty text' : p.type === 'picture' ? 'Picture' : p.type === 'graphic' ? p.name : p.round ? 'Circle' : p.fade ? 'Fade' : 'Rectangle')
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions (only Ctrl+Z and Ctrl+Y) -->
-<section class="designs panel" aria-label="Slide editor" onkeydown={boxKey}>
+<section class="designs panel" aria-label={look ? 'Text style' : 'Slide editor'} onkeydown={boxKey}>
   <header class="head">
-    <input bind:value={title} oninput={() => keeper.change()} placeholder={named()} aria-label="Title" />
+    {#if look}<h2>Text style</h2><span class="item-title">{look.title}</span>
+    {:else}<input bind:value={title} oninput={() => keeper.change()} placeholder={named()} aria-label="Title" />{/if}
     <span class="muted grow" role="status">{keeper.status}</span>
     <button disabled={!past.length} onclick={() => travel(true)} title="Ctrl+Z">Undo</button>
     <button disabled={!future.length} onclick={() => travel(false)} title="Ctrl+Y">Redo</button>
-    <button class="primary" onclick={onclose}>Done</button>
+    <button class:primary={!look} onclick={onclose}>{look ? 'Cancel' : 'Done'}</button>
   </header>
   {#if keeper.error}<p class="error" role="alert">{keeper.error}</p>{/if}
 
   <div class="bench-top">
+    {#if !look}
     <button popovertarget="layouts" bind:this={newSlide}><Icon name="plus" />New slide</button>
     <button onclick={() => ondress(() => slides.map((s) => [designSlide(s), null]), at, dress)} title="Another design for this slide, or for all. The words stay."><Icon name="themes" />Slide design</button>
+    {/if}
     <div class="buttons" role="group" aria-label="Put on the slide">
       <button onclick={addText}><Icon name="text" />Text</button>
       <button onclick={() => add(newShape({ x: 35, y: 18, w: 30, h: 20 }))}><Icon name="black" />Rectangle</button>
@@ -367,7 +389,7 @@
       <button onclick={() => add(newShape({ x: 25, y: HEIGHT / 2, w: 50, h: 0.5 }, { color: ink }))}><Icon name="line" />Line</button>
       <button onclick={(e) => choosePicture(e, 'new')}><Icon name="media" />Picture</button>
       <button popovertarget="graphics"><Icon name="star" />Graphics</button>
-      <button popovertarget="design-verse"><Icon name="scripture" />Verse</button>
+      {#if !look}<button popovertarget="design-verse"><Icon name="scripture" />Verse</button>{/if}
     </div>
   </div>
   <div id="layouts" class="popover layouts" aria-label="Ready-made slides" popover bind:this={layouts} ontoggle={(e) => (choosing = e.newState === 'open' ? 'layouts' : '')}>
@@ -410,8 +432,8 @@
     <div class="buttons"><button type="submit" class="primary" disabled={!reference.trim()}>Add verse</button></div>
   </form>
 
-  <div class="workbench">
-    <div class="deck-list">
+  <div class="workbench" class:single={look}>
+    {#if !look}<div class="deck-list">
       <ol class="tiles" aria-label="Slides">
         {#each slides as s, i (s)}
           <li draggable="true" ondragstart={() => (dragFrom = i)} ondragover={(e) => e.preventDefault()} ondrop={() => moveSlide(dragFrom, i)}>
@@ -425,13 +447,13 @@
         <button onclick={() => insert($state.snapshot(slide) as Design)}>Copy</button>
         <button disabled={slides.length === 1} onclick={removeSlide}>Delete</button>
       </div>
-    </div>
+    </div>{/if}
 
     <div class="easel">
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
       <div class="screen canvas" role="application" aria-label="Slide {at + 1}. Tab goes through its parts, arrows move them, Enter changes words." tabindex="0" bind:this={canvas} bind:clientWidth={width} style:cursor
            style:background-color={slide.background} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} {ondblclick} onkeydown={canvasKey}>
-        <Drawing design={slide} hide={typing ? picked : -1} />
+        <Drawing design={drawnSlide} hide={typing ? picked : -1} />
         {#if part}
           {#if typing && part.type === 'text'}
             <!-- Same place and look as what is drawn, which is hidden meanwhile. -->
@@ -452,16 +474,21 @@
     <form class="fields" onsubmit={(e) => e.preventDefault()} oninput={field} onchange={field}>
       {#if part}
         {#if part.type === 'text'}
-          <h3>Text</h3>
-          <div class="field">Twi letters
+          <h3>{fixed ? roles[fixed] : 'Text'}</h3>
+          {#if !fixed}<div class="field">Twi letters
             <div class="languages" role="group" aria-label="Twi letters">{#each ['ɛ', 'ɔ', 'Ɛ', 'Ɔ'] as l}<button type="button" onpointerdown={(e) => letter(e, l)}>{l}</button>{/each}</div>
-          </div>
-          <label>Size <input type="range" min="1.5" max="24" step="0.1" bind:value={part.size} /></label>
+          </div>{/if}
+          <label>Size <input type="range" min="1" max="24" step="0.1" bind:value={part.size} /></label>
           <label>Thickness <input type="range" min="300" max="900" step="100" bind:value={part.weight} /></label>
           <label>Font <select bind:value={part.font}>{#each FONTS as f}<option value={f}>{fontName(f)}</option>{/each}</select></label>
           <label>Colour <input type="color" bind:value={part.color} /></label>
           <label>Lines start <select bind:value={part.align}><option value="left">On the left</option><option value="center">Centred</option><option value="right">On the right</option></select></label>
           <label>In its box <select bind:value={part.place}><option value="top">At the top</option><option value="center">In the middle</option><option value="bottom">At the bottom</option></select></label>
+          <label>Line spacing <input type="range" min="0.9" max="2.2" step="0.05" value={part.lines ?? 1.2} oninput={(e) => ((part as TextPart).lines = +e.currentTarget.value)} /></label>
+          <label>Letter spacing <input type="range" min="0" max="0.5" step="0.01" value={part.gap ?? 0} oninput={(e) => ((part as TextPart).gap = +e.currentTarget.value)} /></label>
+          {#each [['caps', 'Capitals'], ['italic', 'Slanted'], ['underline', 'Underlined']] as const as [what, name]}
+            <label class="check"><input type="checkbox" checked={!!part[what]} onchange={(e) => ((part as TextPart)[what] = e.currentTarget.checked)} />{name}</label>
+          {/each}
           <label class="check"><input type="checkbox" bind:checked={part.shadow} />Shadow, to read it on a picture</label>
         {:else if part.type === 'shape'}
           <h3>{part.round ? 'Circle' : 'Rectangle'}</h3>
@@ -489,8 +516,8 @@
         <div class="buttons">
           <button type="button" disabled={picked === slide.parts.length - 1} onclick={() => layer(1)}>Forward</button>
           <button type="button" disabled={picked === 0} onclick={() => layer(-1)}>Backward</button>
-          <button type="button" onclick={() => paste(part!)} title="Ctrl+D">Copy</button>
-          <button type="button" onclick={removePart} title="Delete">Delete</button>
+          {#if !fixed}<button type="button" onclick={() => paste(part!)} title="Ctrl+D">Copy</button>{/if}
+          {#if fixed !== 'words'}<button type="button" onclick={removePart} title="Delete">{fixed ? 'Hide' : 'Delete'}</button>{/if}
         </div>
       {:else}
         <h3>Background</h3>
@@ -511,11 +538,15 @@
             {/each}
           </ul>
         {/if}
-        <p class="muted">Click something on the slide to change it. Double-click words to type.</p>
+        <p class="muted">{look ? 'Click the words, then drag them, pull their corners or change them here. The words themselves stay as they are; long ones get smaller to stay in their box.' : 'Click something on the slide to change it. Double-click words to type.'}</p>
       {/if}
     </form>
   </div>
 
+  {#if look}
+    <footer class="row"><span class="muted">Use this style for</span>
+      <div class="buttons">{#each look.uses as { name, use: by }}<button class="primary" onclick={() => use(by)}>{name}</button>{/each}</div></footer>
+  {:else}
   <footer class="row">
     <div class="buttons"><button onclick={remove}>Delete slides</button><button onclick={copy}>Make a copy</button></div>
     <div class="buttons">
@@ -523,4 +554,5 @@
       <button onclick={preview}>Show in Preview</button>
     </div>
   </footer>
+  {/if}
 </section>
