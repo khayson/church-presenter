@@ -1,7 +1,6 @@
 mod bible;
 mod easyworship;
 mod reference;
-mod remote;
 mod safe;
 mod sermons;
 mod topics;
@@ -10,13 +9,12 @@ mod speech;
 mod spoken;
 
 use bible::{add_second, Bible, Verse};
-use remote::Remote;
 use serde::{Deserialize, Serialize};
 use sermons::{Line, Sermon, Sermons};
 use songs::{Song, Songs};
 use speech::Speech;
 use spoken::Place;
-use std::{fs, net::Ipv4Addr, path::{Path, PathBuf}, sync::Mutex, time::{SystemTime, UNIX_EPOCH}};
+use std::{fs, path::{Path, PathBuf}, sync::Mutex, time::{SystemTime, UNIX_EPOCH}};
 use tauri::{ipc::{InvokeBody, Request}, path::BaseDirectory, AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 /// The two windows the congregation and the stage see.
@@ -75,7 +73,6 @@ struct AppState {
     sermons: Mutex<Sermons>,
     output: Mutex<Output>,
     speech: Mutex<Option<Speech>>, // running only while the operator listens
-    remote: Mutex<Option<Remote>>, // running only while phones may change the slides
     data: PathBuf, // the folder of the libraries
     notes: Mutex<Vec<String>>, // what was repaired at the start, for the operator
     _lock: fs::File, // held for as long as the app runs (see safe.rs)
@@ -184,49 +181,7 @@ fn adjacent(verse: Verse, forward: bool, state: State<AppState>) -> Result<Optio
 #[tauri::command]
 fn set_output(output: Output, state: State<AppState>, app: AppHandle) -> Result<(), String> {
     *state.output.lock().unwrap() = output.clone();
-    if let Some(remote) = &*state.remote.lock().unwrap() {
-        remote.update(for_phones(&output));
-    }
     app.emit("output", output).map_err(|e| e.to_string())
-}
-
-/// What the phones show (phone.html): names and words, never a look or a file's folder.
-fn for_phones(output: &Output) -> String {
-    let words = |slide: &Slide| {
-        let title = [&slide.label, &Some(slide.caption.clone())].into_iter().flatten().filter(|t| !t.is_empty()).cloned().collect::<Vec<_>>().join(", ");
-        let file = || slide.media.as_ref().and_then(|m| Path::new(m).file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let mut text = if slide.text.is_empty() { file() } else { slide.text.clone() };
-        if let Some(also) = &slide.also {
-            text = format!("{text}\n\n{also}");
-        }
-        serde_json::json!({ "title": title, "text": text })
-    };
-    let cover = if output.black { Some("Black") } else { output.logo.as_ref().map(|_| "Logo") };
-    serde_json::json!({ "now": output.slide.as_ref().map(words), "next": output.next.as_ref().map(words), "black": output.black, "cover": cover }).to_string()
-}
-
-/// Lets phones on the church's Wi-Fi join. Gives back the addresses for the code, the likeliest first.
-#[tauri::command]
-fn start_remote(key: String, state: State<AppState>, app: AppHandle) -> Result<Vec<String>, String> {
-    stop_remote(state.clone());
-    let remote = Remote::start(Ipv4Addr::UNSPECIFIED.into(), key, move |what| {
-        let _ = app.emit_to("main", "remote", what); // the operator window does it, as if a key was pressed there
-    })?;
-    remote.update(for_phones(&state.output.lock().unwrap()));
-    let addresses = remote.addresses();
-    *state.remote.lock().unwrap() = Some(remote);
-    Ok(addresses)
-}
-
-#[tauri::command]
-fn stop_remote(state: State<AppState>) {
-    let old = state.remote.lock().unwrap().take(); // the lock is free again before the phones are let go
-    drop(old);
-}
-
-#[tauri::command]
-fn remote_phones(state: State<AppState>) -> usize {
-    state.remote.lock().unwrap().as_ref().map_or(0, Remote::phones)
 }
 
 /// Lets a freshly opened Live or Stage window catch up with the current state.
@@ -526,7 +481,7 @@ fn open_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .map_err(|e| format!("cannot open the slide library in {}: {e}", data.display()))?;
     let sermons = Sermons::open(&data.join("sermons.sqlite"))
         .map_err(|e| format!("cannot open the transcripts in {}: {e}", data.display()))?;
-    app.manage(AppState { _lock: lock, notes: Mutex::new(notes), data, bibles: Mutex::new(bibles), songs: Mutex::new(songs), texts: Mutex::new(texts), designs: Mutex::new(designs), sermons: Mutex::new(sermons), output: Mutex::new(Output::default()), speech: Mutex::new(None), remote: Mutex::new(None) });
+    app.manage(AppState { _lock: lock, notes: Mutex::new(notes), data, bibles: Mutex::new(bibles), songs: Mutex::new(songs), texts: Mutex::new(texts), designs: Mutex::new(designs), sermons: Mutex::new(sermons), output: Mutex::new(Output::default()), speech: Mutex::new(None) });
 
     // Both outputs start hidden; the operator window places them (place_output) once it knows the saved choice.
     for (label, title) in OUTPUTS {
@@ -571,7 +526,7 @@ pub fn run() {
             search, bibles, books, adjacent, set_output, get_output, screens, place_output, write_text, read_schedule,
             list_songs, save_song, delete_song, import_easyworship, start_speech, stop_speech, transcribe, detect,
             add_line, list_sermons, sermon_lines, rename_sermon, correct_sermon, delete_sermon, usb_drive,
-            start_remote, stop_remote, remote_phones, start_notes, keep_settings, kept_settings
+            start_notes, keep_settings, kept_settings
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

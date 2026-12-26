@@ -21,7 +21,6 @@
   import Splitter from './Splitter.svelte'
   import ThemesTab from './ThemesTab.svelte'
   import WindowButtons from './WindowButtons.svelte'
-  import PhoneRemote from './PhoneRemote.svelte'
   import Wordmark from './Wordmark.svelte'
   import WordsTab from './WordsTab.svelte'
   import { slidesFrom } from './notes'
@@ -812,7 +811,6 @@
     <div class="outputs" role="group" aria-label="Projector controls">
       <button onclick={() => (black = !black)} aria-label="Black" aria-pressed={black} title="Turn the projector black without losing your place">Black<kbd>B</kbd></button>
       <button disabled={!live && !black && !logoOn} aria-label="Clear" onclick={clear} title="Take everything off the screen (Esc)">Clear<kbd>C</kbd></button>
-      <PhoneRemote onpress={(what) => (what === 'next' ? sendNext() : what === 'back' ? step(-1) : (black = !black))} />
       <button popovertarget="more" class:marked={logoOn || !!alert}>More</button>
     </div>
     <div id="more" class="popover" popover ontoggle={(e) => { if (e.newState === 'open') findScreens() }}>

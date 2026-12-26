@@ -74,9 +74,3 @@ The brand is Celer: black stage, white type, one brush stroke. The style guide i
 - **Keys:** Space, right and down send Next, left and up back, B black, C clear, L logo, / search. Not while something is typed, and none of them reaches the projector from an editor or an open box. Esc first leaves the search, then clears.
 - **Safety:** nothing reaches Live without Show next (Space, Ctrl+Enter, or a second Enter after typing a verse) or a double-click in Service or Bible. Editing a theme never changes what is already live.
 - **Content-agnostic:** every item is a list of slides; the library has one tab per kind of content.
-
-## The phone remote
-
-The preacher or song leader moves the slides from their own phone: a page from Celer itself over the church's Wi-Fi, so there is nothing to install and no internet is needed. It has only what can be found without looking: what is on the screen, what comes next, one very large Next at the thumb, and Back and Black. Red and amber mean the same as on the desk. The button in the top row says how many phones have joined.
-
-It is off until the operator turns it on, and each time there is a new code, so last week's phones don't come back. When two people press for the same slide only the first counts; the other is told that somebody changed the screen.

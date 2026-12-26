@@ -155,9 +155,6 @@ h2 { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; 
 .popover label { display: grid; gap: 4px; }
 .popover .buttons { justify-content: flex-end; }
 .popover { max-height: calc(100vh - 76px); overflow: auto; }
-.phone svg { width: min(15rem, 34vh); max-width: 100%; justify-self: center; border-radius: 10px; }
-.address { user-select: all; overflow-wrap: anywhere; } strong.address { font-size: 18px; }
-.outputs .popover button { min-height: 40px; }
 
 /* Schedule: the number is red while the item is live. */
 .list { flex: 1; min-height: 0; overflow-y: auto; }
