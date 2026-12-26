@@ -646,5 +646,5 @@ button.lamp { border: 0; } button.lamp:hover:not(:disabled) { background: var(--
 .book .chapters-of .chapters button { min-height: 48px; font-size: 17px; justify-content: center; background: var(--row); }
 .book .chapters-of .chapters button:hover { background: var(--hover); }
 .book #bible > .chapters-of { grid-row: 3; max-height: 60cqh; overflow-y: auto; }
-.book #bible > .also { grid-row: 3; align-self: end; } .also { padding: 0; }
+.book #bible > .also { grid-row: 4; align-self: start; z-index: 1; } /* under the chapters, where the verses will be */
 .book #bible > .browse { grid-row: 4; }
