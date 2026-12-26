@@ -3,7 +3,7 @@
     The setup program also works alone; then Listen uses the processor.
   "Celer USB": a folder that runs from a stick.
 
-First run scripts/build_kjv.py, scripts/build_twi.py and scripts/get_speech.py. The first build downloads Tauri's
+First run scripts/build_kjv.py, scripts/build_english.py, scripts/build_twi.py and scripts/get_speech.py. The first build downloads Tauri's
 installer maker (NSIS) and Microsoft's WebView2 installer (about 5 MB together).
 
 The installer works without internet, except on a computer without WebView2; Windows 11 always has it. For those,

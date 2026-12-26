@@ -136,7 +136,7 @@
       problem(e)
     }
   }
-  invoke<{ id: string; title: string }[]>('bibles').then((all) => { for (const b of all) bibleNames[b.id] = b.id === 'kjv' ? 'King James Version' : b.title })
+  invoke<{ id: string; name: string }[]>('bibles').then((all) => { for (const b of all) bibleNames[b.id] = b.name })
   const findScreens = async () => (screens = await invoke<ScreenInfo[]>('screens'))
 
   findScreens().then(async () => {
@@ -223,8 +223,10 @@
   const readyOpen = $derived(partOpen ? readyItems(partOpen.name) : [])
   const readySeen = $derived(partSeen ? readyItems(partSeen.name) : [])
   const film = $derived(open_ ?? live ?? schedule[0] ?? null)
-  const nextVerse = $derived(waiting?.item.verses?.[waiting.at] ?? (upNext ? upNext.item.verses?.[upNext.at] : after) ?? null)
-  const passages = $derived([...(live?.verses ? [live as Item] : []), ...shown.filter((i) => i.verses)].slice(0, 12))
+  const versesAt = (item: Item | null | undefined, at: number) => item?.together ?? (item?.verses?.[at] ? [item.verses[at]] : [])
+  const versesUp = $derived(versesAt(live, liveAt))
+  const versesNext = $derived(upNext ? versesAt(upNext.item, upNext.at) : after ? [after] : [])
+  const passages = $derived([...(live?.kind === 'scripture' ? [live as Item] : []), ...shown.filter((i) => i.kind === 'scripture')].slice(0, 12))
 
   // The buttons under Live work on what is chosen, or else on what is live. The result waits in Next.
   function target() {
@@ -894,7 +896,7 @@
           </div>
           <!-- Mounted anew when coming back from Prepare, so both use the Bible that was chosen last. -->
           {#if !desk}
-            <div class="pane" id="bible" hidden={side !== 'bible' && view !== 'bible'}><ScriptureTab bind:this={bibleTab} wide={view === 'bible'} onsend={sendNext} onadd={(item) => add(item, partSeen?.id ?? null)} addTo={partSeen?.name ?? ''} onshow={show} onlive={goLive} liveVerse={live?.verses?.[liveAt] ?? null} {nextVerse} used={passages} /></div>
+            <div class="pane" id="bible" hidden={side !== 'bible' && view !== 'bible'}><ScriptureTab bind:this={bibleTab} wide={view === 'bible'} onsend={sendNext} onadd={(item) => add(item, partSeen?.id ?? null)} addTo={partSeen?.name ?? ''} onshow={show} onlive={goLive} up={versesUp} soon={versesNext} used={passages} /></div>
             <div class="pane" hidden={side !== 'find' || view === 'bible'}><Find ready={readySeen} addTo={partSeen?.name ?? 'the service'} lately={shown.filter((i) => i.kind !== 'part')} saved={wordsSaved} look={(item, slide) => slideTheme(slide, themes, themeOf(item))} onshow={show} onlive={goLive}
               onadd={(item) => add(item, partSeen?.id ?? null)} /></div>
           {/if}
@@ -1013,7 +1015,7 @@
         <div class="bench" class:alone={tab === 'sermons'}>
           <section class="library" aria-label="Library">
             <!-- Hidden instead of removed so each keeps its search and typed text; the Bible is made anew, to use the one chosen last. -->
-            {#if desk}<div class="pane" id="scripture-tab" hidden={tab !== 'scripture'}><ScriptureTab onshow={show} onlive={(item) => add(item)} liveVerse={null} nextVerse={null} /></div>{/if}
+            {#if desk}<div class="pane" id="scripture-tab" hidden={tab !== 'scripture'}><ScriptureTab onshow={show} onlive={(item) => add(item)} /></div>{/if}
             <div class="pane" hidden={tab !== 'song'}><WordsTab kind="song" saved={wordsSaved} editing={0} onshow={show} onlive={(item) => add(item)} onedit={(s) => edit('song', s)} /></div>
             <div class="pane" hidden={tab !== 'text'}><WordsTab kind="text" saved={wordsSaved} editing={0} onshow={show} onlive={(item) => add(item)} onedit={(s) => edit('text', s)} /></div>
             <div class="pane" hidden={tab !== 'design'}><SlidesTab saved={wordsSaved} editing={0} onshow={show} onlive={(item) => add(item)} onedit={design} /></div>

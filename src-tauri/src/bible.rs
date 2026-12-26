@@ -37,6 +37,7 @@ pub fn add_second(verses: &mut [Verse], second: &Bible) -> rusqlite::Result<()> 
 pub struct Bible {
     conn: Connection,
     pub id: String,      // the file name without its ending, e.g. "kjv"
+    pub name: String,    // full name, shown under a verse
     pub title: String,   // short name for the chooser
     pub credit: String,  // what the licence asks us to show; empty for public domain
     pub language: usize, // which of names() is this Bible's language
@@ -52,10 +53,10 @@ impl Bible {
     }
 
     fn new(conn: Connection, id: String) -> rusqlite::Result<Bible> {
-        let (title, lang, credit): (String, String, String) =
-            conn.query_row("SELECT abbrev, lang, credit FROM meta", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        let (name, title, lang, credit): (String, String, String, String) =
+            conn.query_row("SELECT name, abbrev, lang, credit FROM meta", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
         let language = LANGUAGES.iter().position(|l| *l == lang).unwrap_or(0); // unknown language: English names
-        Ok(Bible { conn, id, title, credit, language })
+        Ok(Bible { conn, id, name, title, credit, language })
     }
 
     fn to_verse(&self, row: &Row) -> rusqlite::Result<Verse> {

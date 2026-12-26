@@ -99,6 +99,7 @@ fn with_second(bibles: &[Bible], mut verses: Vec<Verse>, second: Option<&str>) -
 #[derive(Serialize)]
 struct BibleInfo {
     id: String,
+    name: String,
     title: String,
     credit: String,
     language: usize, // which of a book's names (see books) is in this Bible's language
@@ -108,7 +109,7 @@ struct BibleInfo {
 #[tauri::command]
 fn bibles(state: State<AppState>) -> Vec<BibleInfo> {
     state.bibles.lock().unwrap().iter()
-        .map(|b| BibleInfo { id: b.id.clone(), title: b.title.clone(), credit: b.credit.clone(), language: b.language })
+        .map(|b| BibleInfo { id: b.id.clone(), name: b.name.clone(), title: b.title.clone(), credit: b.credit.clone(), language: b.language })
         .collect()
 }
 
@@ -416,7 +417,7 @@ fn open_bibles(folder: &Path) -> Result<Vec<Bible>, String> {
         bibles.push(Bible::open(&path).map_err(|e| format!("cannot open {}: {e} (run the scripts/build_*.py that makes it)", path.display()))?);
     }
     if bibles.is_empty() {
-        return Err(format!("no Bibles in {} (run scripts/build_kjv.py and scripts/build_twi.py)", folder.display()));
+        return Err(format!("no Bibles in {} (run scripts/build_kjv.py, scripts/build_english.py and scripts/build_twi.py)", folder.display()));
     }
     bibles.sort_by_key(|b| b.language);
     Ok(bibles)

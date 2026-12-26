@@ -1,9 +1,26 @@
 // Run with `npm test` (Node runs TypeScript directly).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { blocks, nameSlide, setLook, themeFor, splitSlides, songItem, textItem, mediaItem, isVideo, scriptureItem, fit, placement } from '../src/types.ts'
+import { blocks, nameSlide, setLook, themeFor, splitSlides, songItem, textItem, mediaItem, isVideo, scriptureItem, selectionItem, versesTitle, fit, placement } from '../src/types.ts'
 
 const words = (title: string, lyrics: string, id = 0) => ({ id, title, lyrics, theme: null })
+
+test('several verses are named shortly, and go on one slide or on one each', () => {
+  const v = (book: number, chapter: number, verse: number, text = 'x') => ({ book, book_name: book === 43 ? 'John' : 'Romans', chapter, verse, text })
+  assert.equal(versesTitle([v(45, 8, 28)]), 'Romans 8:28')
+  assert.equal(versesTitle([v(45, 8, 28), v(45, 8, 29), v(45, 8, 30), v(45, 8, 35)]), 'Romans 8:28–30, 35')
+  assert.equal(versesTitle([v(43, 3, 16), v(43, 3, 18), v(45, 8, 28)]), 'John 3:16, 18; Romans 8:28')
+  assert.equal(versesTitle([v(43, 3, 36), v(43, 4, 1), v(43, 4, 2)]), 'John 3:36–4:2')
+  const near = selectionItem([v(45, 8, 28, 'a'), v(45, 8, 31, 'b')], true)
+  assert.deepEqual(near.slides, [{ text: '28 a\n31 b', caption: 'Romans 8:28, 31' }])
+  assert.equal(near.together!.length, 2)
+  assert.ok(!('verses' in near))
+  assert.equal(selectionItem([v(43, 3, 16, 'a'), v(45, 8, 28, 'b')], true).slides[0].text, 'John 3:16 a\nRomans 8:28 b')
+  const each = selectionItem([v(43, 3, 16, 'a'), v(45, 8, 28, 'b')], false)
+  assert.deepEqual([each.title, each.slides.map((s) => s.caption), each.verses!.length], ['John 3:16; Romans 8:28', ['John 3:16', 'Romans 8:28'], 2])
+  const twi = (n: number) => ({ ...v(45, 8, n), also: { bible: 'asante_twi', book_name: 'Romafoɔ', text: 't' } })
+  assert.equal(selectionItem([twi(28), twi(29)], true).slides[0].also, '28 t\n29 t')
+})
 
 test('slides of one song can have designs of their own', () => {
   const plain = 'Verse 1\nAmazing grace\n\nChorus\nMy chains\nare gone'

@@ -1,4 +1,8 @@
 """Writes one Bible as an SQLite file the app can open. Used by the build_*.py scripts."""
+import io
+import re
+import urllib.request
+import zipfile
 import os
 import sqlite3
 from pathlib import Path
@@ -28,3 +32,26 @@ def write(file, name, abbrev, lang, credit, verses, expected):
     db.close()
     os.replace(tmp, out)  # only replace a good existing file once the new one is complete
     print(f"Wrote {out} ({len(rows)} verses)")
+
+
+def from_ebible(source: str) -> list[tuple[int, int, int, str]]:
+    """The verses of a Bible on eBible.org: (book 1-66, chapter, verse, text). source is its id there."""
+    url = f"https://ebible.org/Scriptures/{source}_vpl.zip"
+    print(f"Downloading {url}")
+    # eBible.org turns away Python's unnamed default client, so say what this is.
+    request = urllib.request.Request(url, headers={"User-Agent": "bible-build-script/1.0"})
+    with urllib.request.urlopen(request, timeout=60) as response:
+        archive = zipfile.ZipFile(io.BytesIO(response.read()))
+    lines = archive.read(f"{source}_vpl.txt").decode("utf-8-sig").splitlines()
+    books = []  # book codes in the order they appear, which is Bible order
+    verses = []
+    for line in lines:  # "GEN 1:1 In the beginning God created the heavens and the earth."
+        found = re.fullmatch(r"(\S+) (\d+):(\d+) (.+)", line)
+        if not found:
+            continue  # a verse this translation leaves out has a number and no words
+        book, chapter, verse, text = found.groups()
+        if book not in books:
+            books.append(book)
+        verses.append((books.index(book) + 1, int(chapter), int(verse), text.strip()))
+    assert len(books) == 66 and books[0] == "GEN" and books[39] == "MAT" and books[65] == "REV", books
+    return verses

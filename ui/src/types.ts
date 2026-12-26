@@ -22,9 +22,9 @@ export type Output = {
 }
 
 // One entry in the schedule: a passage, a song, an announcement, a picture, a video or slides laid out by hand. Its slides are shown one at a time.
-// `verses` is kept for scripture so a live passage can run on past its last verse; `song` is the number of a song or text in its library.
+// `together`: several verses on one slide. `verses` is kept for scripture so a live passage can run on past its last verse; `song` is the number of a song or text in its library.
 // 'part' is a part of the service with nothing to show (service.ts); it is never saved.
-export type Item = { kind: 'scripture' | 'song' | 'text' | 'media' | 'design' | 'part'; title: string; slides: Slide[]; verses?: Verse[]; song?: number; theme?: number }
+export type Item = { kind: 'scripture' | 'song' | 'text' | 'media' | 'design' | 'part'; title: string; slides: Slide[]; verses?: Verse[]; together?: Verse[]; song?: number; theme?: number }
 export type Written = 'song' | 'text' // the kinds that are typed in the editor
 
 export const ref = (v: Verse) => `${v.book_name} ${v.chapter}:${v.verse}`
@@ -37,6 +37,28 @@ const noteOf = (v: Verse) => {
 export const verseSlide = (v: Verse): Slide => ({
   ...(v.also ? { text: v.text, also: v.also.text, caption: `${ref(v)} (${ref({ ...v, ...v.also })})` } : { text: v.text, caption: ref(v) }), ...noteOf(v),
 })
+
+// Any verses by their shortest name: "Romans 8:28", "Romans 8:28–30, 35", "John 3:16; Romans 8:28".
+export function versesTitle(verses: Verse[]): string {
+  const next = (a: Verse, b: Verse) => a.book === b.book && ((a.chapter === b.chapter && b.verse === a.verse + 1) || (b.chapter === a.chapter + 1 && b.verse === 1))
+  const runs = verses.reduce<Verse[][]>((all, v) => (all.length && next(all.at(-1)!.at(-1)!, v) ? [...all.slice(0, -1), [...all.at(-1)!, v]] : [...all, [v]]), [])
+  return runs.map((run, i) => {
+    const from = run[0], to = run.at(-1)!, before = runs[i - 1]?.at(-1)
+    const near = before && before.book === from.book && before.chapter === from.chapter
+    return (near ? `, ${from.verse}` : (i ? '; ' : '') + ref(from)) + (run.length > 1 ? `–${to.chapter === from.chapter ? '' : to.chapter + ':'}${to.verse}` : '')
+  }).join('')
+}
+
+// Verses that were chosen one by one: together on one slide, each with its number or reference, or each on its own.
+export function selectionItem(verses: Verse[], together: boolean): Item {
+  if (verses.length === 1) return scriptureItem(verses)
+  const title = versesTitle(verses)
+  if (!together) return { ...scriptureItem(verses), title }
+  const near = verses.every((v) => v.book === verses[0].book && v.chapter === verses[0].chapter)
+  const text = verses.map((v) => `${near ? v.verse : ref(v)} ${v.text}`).join('\n')
+  const also = verses.every((v) => v.also) ? { also: verses.map((v) => `${near ? v.verse : ref({ ...v, ...v.also })} ${v.also!.text}`).join('\n') } : {}
+  return { kind: 'scripture', title, slides: [{ text, ...also, caption: title, ...noteOf(verses[0]) }], together: verses }
+}
 
 export function scriptureItem(verses: Verse[]): Item {
   const first = verses[0], last = verses[verses.length - 1]

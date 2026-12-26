@@ -648,3 +648,22 @@ button.lamp { border: 0; } button.lamp:hover:not(:disabled) { background: var(--
 .book #bible > .chapters-of { grid-row: 3; max-height: 60cqh; overflow-y: auto; }
 .book #bible > .also { grid-row: 4; align-self: start; z-index: 1; } /* under the chapters, where the verses will be */
 .book #bible > .browse { grid-row: 4; }
+
+/* Several verses at once: a circle before each verse, and a tray with what was chosen. */
+.rows li:has(> .tick) { position: relative; }
+.rows .tick { position: absolute; z-index: 1; left: 10px; top: 11px; width: 24px; min-height: 24px; height: 24px; padding: 0; justify-content: center; align-items: center; border: 1.5px solid #5c5c63; border-radius: 50%; background: none; }
+.rows .tick:hover:not(:disabled) { border-color: #fff; background: none; }
+.rows .tick[aria-pressed='true'] { border-color: #fff; background: #fff; color: #000; }
+.rows .tick + .verse, .book #bible .tick + .verse { padding-left: 46px; }
+.rows .ticked .verse { background: var(--raised); }
+.rows .do { padding-left: 46px; }
+.book #bible .tick { top: 14px; }
+.tray { flex-shrink: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 -22px; padding: 12px 22px; border-top: 1px solid var(--line); background: var(--row); }
+.pane:not(#bible) > .tray { margin: 0 -22px -14px; }
+.tray p { width: 100%; order: 1; }
+.names { width: 100%; display: flex; flex-wrap: wrap; gap: 6px; max-height: 76px; overflow-y: auto; }
+.names button { min-height: 32px; border-radius: 16px; background: #fff; color: #000; font-weight: 600; }
+.names button:hover:not(:disabled) { background: #dcdce0; }
+.book #bible { grid-template-rows: auto auto auto minmax(0, 1fr) auto auto; }
+.book .tray { grid-row: 5; margin: 0; padding: 14px 18px; border: 0; border-radius: 14px 14px 0 0; }
+.book .used { grid-row: 6; }
