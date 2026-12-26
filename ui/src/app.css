@@ -654,7 +654,7 @@ button.lamp { border: 0; } button.lamp:hover:not(:disabled) { background: var(--
 .rows .tick { position: absolute; z-index: 1; left: 10px; top: 11px; width: 24px; min-height: 24px; height: 24px; padding: 0; justify-content: center; align-items: center; border: 1.5px solid #5c5c63; border-radius: 50%; background: none; }
 .rows .tick:hover:not(:disabled) { border-color: #fff; background: none; }
 .rows .tick[aria-pressed='true'] { border-color: #fff; background: #fff; color: #000; }
-.rows .tick + .verse, .book #bible .tick + .verse { padding-left: 46px; }
+#bible .tick + .verse, .book #bible .tick + .verse { padding-left: 46px; }
 .rows .ticked .verse { background: var(--raised); }
 .rows .do { padding-left: 46px; }
 .book #bible .tick { top: 14px; }
