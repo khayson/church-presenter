@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Celer launch film</title>
+<link rel="stylesheet" href="./runtime/fonts.css">
+<style>
+/* Black and white, as Celer is. Amber means only "goes next", red only "the church sees it now". */
+@font-face { font-family: AB; src: url(assets/archivo-black-latin-400-normal.woff2); }
+@font-face { font-family: AB; src: url(assets/twi-black.woff2); unicode-range: U+186, U+190, U+254, U+25B; }
+@font-face { font-family: AV; font-weight: 100 900; src: url(assets/archivo-latin-wght-normal.woff2); }
+@font-face { font-family: AV; font-weight: 100 900; src: url(assets/twi-bold.woff2); unicode-range: U+186, U+190, U+254, U+25B; }
+* { box-sizing: border-box; }
+html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: #000; }
+#main { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; background: #000; color: #fff; font-family: Inter, sans-serif; }
+.scene, .cam, .full { position: absolute; inset: 0; }
+.scene { overflow: hidden; }
+.cam { transform-origin: 0 0; }
+img { position: absolute; display: block; }
+.say { position: absolute; margin: 0; white-space: pre; font: 150px/180px AB; letter-spacing: -.015em; }
+
+/* What the church sees, as Celer draws it. */
+.slide { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: #000; transform-origin: 0 0; }
+.slide b { position: absolute; left: 106px; top: 136px; font: 800 45px/52px AV; letter-spacing: .3em; font-stretch: 125%; }
+.slide svg { position: absolute; left: 100px; top: 205px; width: 350px; height: 36px; overflow: visible; }
+.slide p { position: absolute; left: 106px; width: 1730px; margin: 0; font: 66px/78px AB; }
+.slide small { position: absolute; left: 106px; font: 800 26px/30px AV; letter-spacing: .15em; color: #8a8a90; }
+
+/* Celer's own window, at its real sizes; the camera does the magnifying. */
+#ui { position: absolute; left: 0; top: 0; width: 1536px; height: 1000px; background: #0b0b0c; font-size: 14px; }
+#ui > * { position: absolute; }
+#mid { left: 326px; top: 182px; width: 630px; height: 818px; border-radius: 26px 0 0 0; background: #000; }
+#ui h2 { margin: 0; font: 800 12px/17px AV; letter-spacing: .2em; }
+#said p { margin: 0 0 10px; font-size: 16px; line-height: 1.55; color: #a1a1a6; }
+#said p.new { color: #fff; }
+.heard { padding: 10px 13px; border: 2px solid #f5a524; border-radius: 13px; background: #1c1c1f; }
+.heard .top { display: flex; justify-content: space-between; align-items: center; }
+.heard strong { font: 15px/1.4 AB; }
+.heard .w { display: block; color: #a1a1a6; line-height: 1.5; }
+.tag { padding: 1px 6px; border-radius: 4px; font: 700 11px/1.5 Inter; font-style: normal; }
+.screen { position: absolute; overflow: hidden; border-radius: 13px; background: #000; }
+.go { display: flex; align-items: center; justify-content: center; gap: 12px; border-radius: 13px; background: #fff; color: #000; font: 18px AB; }
+.go i { padding: 1px 6px; border-radius: 4px; background: #dcdce0; font: 600 11px/1.5 Inter; }
+#find { position: absolute; left: 0; top: 0; width: 620px; height: 640px; background: #141416; }
+</style>
+</head>
+<body>
+<div id="main">
+
+<section id="s1" class="scene">
+  <div id="cam1" class="cam">
+    <img id="micB" src="assets/mic.jpg" style="left:0;top:0;width:1920px">
+    <div style="position:absolute;left:-200px;top:300px;width:1580px;height:240px;overflow:hidden"><p id="speech" class="say" style="left:200px;top:30px"><span>Turn with me </span><span>to John, </span><span>chapter three, </span><span>verse sixteen.</span></p></div>
+    <img src="assets/mic-cut.png" style="left:0;top:0;width:1920px">
+    <img id="micL" src="assets/mic-cut.png" style="left:0;top:0;width:1920px;mix-blend-mode:screen">
+  </div>
+</section>
+
+<section id="s2" class="scene" data-ui="captured">
+  <div id="cam2" class="cam"><div id="ui">
+    <h2 style="left:20px;top:198px;color:#a1a1a6">LISTENING</h2>
+    <span style="left:117px;top:196px;color:#a1a1a6">On</span>
+    <div style="left:146px;top:203px;width:156px;height:5px;border-radius:3px;background:#3a3a40;overflow:hidden"><div id="level" style="width:100%;height:100%;background:#fff;transform-origin:0 0"></div></div>
+    <div id="said" style="left:20px;top:240px;width:267px">
+      <p>You may be seated.</p>
+      <p>I want us to read one verse together this morning.</p>
+      <p class="new" id="line"><span id="w1">Turn with me</span><span id="w2"> to John</span><span id="w3"> chapter 3,</span><span id="w4"> verse 16.</span></p>
+      <div class="heard" id="card"><span class="top"><strong>Yohane 3:16</strong><em class="tag" style="background:#f5a524;color:#000">NEXT</em></span><span class="w">“Na sɛdeɛ Onyankopɔn dɔɔ ewiase nie; sɛ ɔde ne Ba a…</span></div>
+    </div>
+    <div id="mid"></div>
+    <em class="tag" style="left:357px;top:207px;background:#e0261b;padding:3px 8px">LIVE</em><strong style="left:411px;top:205px;font:15px/21px AB">Welcome</strong>
+    <div class="screen" style="left:351px;top:234px;width:466px;height:266px;border:2px solid #e0261b"><img src="../../ui/public/photos/golden-sky.jpg" style="width:466px;top:-20px;filter:grayscale(1) brightness(.5)"><span style="position:absolute;inset:0;display:grid;place-items:center;font:34px AB">Akwaaba</span></div>
+    <div id="nextBox" style="left:0;top:0;width:1px;height:1px">
+      <em class="tag" style="position:absolute;left:357px;top:521px;background:#f5a524;color:#000;padding:3px 8px">NEXT</em><strong style="position:absolute;white-space:nowrap;left:417px;top:519px;font:15px/21px AB">Yohane 3:16</strong>
+      <div class="screen" style="left:351px;top:548px;width:320px;height:180px;border:2px solid #f5a524"><div class="slide" id="mini" style="transform:scale(.1646)"></div></div>
+    </div>
+    <div id="go" class="go" style="left:351px;top:744px;width:452px;height:54px">Show next<i>Space</i></div>
+  </div></div>
+</section>
+
+<section id="s3" class="scene">
+  <div id="room" class="cam">
+    <img src="assets/wall.jpg" style="left:0;top:0">
+    <div class="full" style="background:radial-gradient(ellipse 62% 70% at 50% 34%, transparent 40%, #000 100%)"></div>
+    <div id="dark" class="full" style="background:#000"></div>
+    <div id="wallScreen" data-ui="captured" style="position:absolute;left:373px;top:36px;width:1174px;height:660px;overflow:hidden;background:#000;box-shadow:0 0 150px 16px rgba(255,255,255,.17)">
+      <div class="slide" id="twi" style="transform:scale(.6115)"><b>YOHANE 3:16</b><svg viewBox="0 0 350 36"><path id="ink" d="M10 25C110 6 220 6 342 15" fill="none" stroke="#fff" stroke-width="6.5" stroke-linecap="round" pathLength="1"/></svg>
+        <p id="twiP" style="top:290px;font-size:84px;line-height:101px">“Na sɛdeɛ Onyankopɔn dɔɔ ewiase nie; sɛ ɔde ne Ba a ɔwoo no korɔ no maeɛ, na obiara a ɔgye no di no anyera, na mmom wanya nkwa a ɛnni awieeɛ.</p><small style="top:930px">ASANTE TWI NKWA ASƐM</small></div>
+      <div class="slide" id="both" style="transform:scale(.6115)"><b>YOHANE 3:16</b><svg viewBox="0 0 350 36"><path d="M10 25C110 6 220 6 342 15" fill="none" stroke="#fff" stroke-width="6.5" stroke-linecap="round"/></svg>
+        <p style="top:278px">“Na sɛdeɛ Onyankopɔn dɔɔ ewiase nie; sɛ ɔde ne Ba a ɔwoo no korɔ no maeɛ, na obiara a ɔgye no di no anyera, na mmom wanya nkwa a ɛnni awieeɛ.</p>
+        <p style="top:626px;color:#d9d9d9">For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life.</p><small style="top:930px">ASANTE TWI NKWA ASƐM</small></div>
+      <div class="slide" id="dwom" style="transform:scale(.6115)"><b>DWOM 23:1</b><svg viewBox="0 0 350 36"><path d="M10 25C110 6 220 6 342 15" fill="none" stroke="#fff" stroke-width="6.5" stroke-linecap="round"/></svg>
+        <p style="top:300px;font-size:118px;line-height:142px">Dawid dwom. Awurade ne me hwɛfo, hwee renhia me.</p><small style="top:930px">ASANTE TWI NKWA ASƐM</small></div>
+    </div>
+  </div>
+  <div id="crowd" class="cam"><img id="crowdA" src="assets/crowd.png" style="left:0;top:305px;width:1920px"></div>
+</section>
+
+<section id="s5" class="scene">
+  <div id="cam5" class="cam">
+    <img id="haze" src="assets/haze.jpg" style="left:0;top:0">
+    <p id="off" class="say" style="left:0;top:150px;width:1920px;text-align:center;font-size:112px">Then the internet went off.</p>
+    <p id="nobody" class="say" style="left:0;top:150px;width:1920px;text-align:center;font-size:190px;line-height:220px">Nobody noticed.</p>
+  </div>
+  <svg id="stroke5" class="cam" width="1920" height="1080" style="overflow:visible"><g id="g5"><path class="sweep" d="M337 454C500 412 740 384 1015 403" fill="none" stroke="#fff" stroke-width="18" stroke-linecap="round" pathLength="1"/></g></svg>
+  <img id="crowd5" src="assets/crowd-wide.png" style="left:0;top:200px;width:1920px">
+</section>
+
+<section id="s4" class="scene" data-ui="captured">
+  <div id="cam4" class="cam"><div id="find">
+    <span style="position:absolute;left:26px;top:22px;font-weight:600;font-size:15px">Bible</span><span style="position:absolute;left:78px;top:22px;font-size:15px;color:#a1a1a6">Find anything</span><i style="position:absolute;left:26px;top:48px;width:36px;height:2px;background:#fff"></i>
+    <div style="position:absolute;left:26px;top:62px;width:430px;height:44px;border:1.5px solid #fff;border-radius:10px;background:#0b0b0c"></div>
+    <div id="typed" style="position:absolute;left:40px;top:73px;font-size:16px;line-height:22px">Dwom 23:1</div><div id="caret" style="position:absolute;left:40px;top:75px;width:1.5px;height:18px;background:#fff"></div>
+    <div id="result"><strong style="position:absolute;left:26px;top:128px;font:23px/30px AB">Dwom 23</strong>
+      <div style="position:absolute;left:26px;top:172px;width:520px;height:70px;border:2px solid #f5a524;border-radius:13px;background:#1c1c1f"></div>
+      <strong style="position:absolute;left:44px;top:186px;font:14px/23px AB;color:#a1a1a6">1</strong><span style="position:absolute;left:74px;top:184px;width:390px;font-size:16px;line-height:23px">Dawid dwom. Awurade ne me hwɛfo, hwee renhia me.</span><em class="tag" style="position:absolute;left:490px;top:186px;background:#f5a524;color:#000">NEXT</em>
+      <span style="position:absolute;left:44px;top:262px;font:14px/23px AB;color:#a1a1a6">2</span><span style="position:absolute;left:74px;top:260px;width:440px;font-size:16px;line-height:23px;color:#a1a1a6">Ɔma meda wira frɔmfrɔm adidibea mu; ɔgya me kɔ nsuo a ɛho dwoɔ ho,</span></div>
+  </div></div>
+</section>
+
+<section id="s6" class="scene">
+  <img id="haze6" src="assets/haze.jpg" style="left:0;top:0">
+  <svg id="mark" class="cam" width="1920" height="1080" style="overflow:visible"><g id="g6">
+    <mask id="cut" maskUnits="userSpaceOnUse" x="0" y="0" width="1300" height="900"><rect width="1300" height="900" fill="#fff"/><path d="M337 454C500 412 740 384 1015 403" fill="none" stroke="#000" stroke-width="42" stroke-linecap="round"/></mask>
+    <clipPath id="wipe"><rect id="wipeR" x="470" y="300" width="560" height="200"/></clipPath>
+    <path id="bigC" d="M447 338C425 312 402 302 374 302C306 302 260 362 260 440C260 516 300 565 360 565C400 565 432 545 445 508" fill="none" stroke="#fff" stroke-width="40" stroke-linecap="round" pathLength="1"/>
+    <g clip-path="url(#wipe)"><path mask="url(#cut)" d="M485 350H595.7V380.7H526.1V398.4H585.7V427.8H526.1V447.3H597V478H485ZM614 350H655.1V445.3H720.8V478H614ZM732 350H842.7V380.7H773.1V398.4H832.7V427.8H773.1V447.3H844V478H732ZM957.7 424.4 986.2 478H940.1L917.4 431.3H902.1V478H861V350H939.3Q953.1 350 962.9 355.3Q972.6 360.6 977.6 369.6Q982.5 378.7 982.5 389.3Q982.5 401 976.2 410.5Q969.8 420 957.7 424.4ZM929.1 379.2H902.1V402.8H929.1Q933.9 402.8 937.3 399.4Q940.6 396 940.6 390.9Q940.6 385.9 937.3 382.6Q933.9 379.2 929.1 379.2Z" fill="#fff"/></g>
+    <path class="sweep" d="M337 454C500 412 740 384 1015 403" fill="none" stroke="#fff" stroke-width="18" stroke-linecap="round"/>
+  </g></svg>
+  <p id="free" class="say" style="left:0;top:742px;width:1920px;text-align:center;font:600 54px/70px AV;letter-spacing:0">Free for every church. Coming soon.</p>
+</section>
+
+</div>
+<script src="./runtime/vendor/gsap.min.js"></script><script src="./runtime/motion.js"></script>
+<script>
+// Every frame depends on the time alone. The music runs at 100 beats a minute: a beat is 18 frames, and every cut is on one.
+const M = Motion.film({ fps: 30, duration: 30, width: 1920, height: 1080 })
+const $ = (s) => document.querySelector(s)
+document.querySelector('#mini').innerHTML = $('#twi').innerHTML.replace('id="ink"', '').replace('id="twiP"', '')
+const at = (fx, fy, s) => ({ x: 960 - fx * s, y: 540 - fy * s, scale: s })
+const cam = (el, keys) => { for (const p of ['x', 'y', 'scale']) M.kf(el, p, keys.map(([f, k, e]) => [f, k[p], e ?? 'softInOut'])) }
+
+function build() {
+  // 1. The words come out from behind the microphone, as they are said.
+  M.cut(0, { show: ['#s1'], hide: ['#s2', '#s3', '#s4', '#s5', '#s6'] })
+  const ends = [...document.querySelectorAll('#speech span')].map((s) => s.offsetLeft + s.offsetWidth - 40), out = 1120
+  const said = [5, 44, 76, 108], x = [[0, 1190]]
+  ends.forEach((e, i) => { x.push([said[i], i ? out - ends[i - 1] - 26 : 1190]); x.push([said[i] + 15, out - e, 'softLand']) })
+  x.push([144, out - ends[3] - 14, 'cruise'])
+  M.kf('#speech', 'x', x)
+  M.kf('#micL', 'opacity', [[0, 0], ...said.flatMap((f) => [[f, 0], [f + 4, .75, 'softLand'], [f + 26, .06, 'softInOut']]), [144, .1]])
+  cam('#cam1', [[0, at(960, 540, 1.0)], [112, at(985, 535, 1.05), 'cruise'], [144, at(1180, 470, 1.5), 'gentleIn']])
+
+  // 2. Celer hears it. The verse waits in Next; one press sends it.
+  M.cut(144, { hide: ['#s1'], show: ['#s2'] })
+  cam('#cam2', [[144, at(270, 330, 3.7)], [160, at(294, 352, 3.3), 'softLand'], [200, at(294, 372, 3.3), 'softInOut'], [252, at(294, 384, 3.36), 'cruise'], [276, at(577, 690, 2.75), 'softInOut'], [306, at(577, 700, 2.85), 'cruise'], [324, at(577, 745, 3.3), 'gentleIn']])
+  ;['#w1', '#w2', '#w3', '#w4'].forEach((w, i) => M.show(w, [146, 158, 170, 182][i]))
+  M.enter('#card', { at: 200, frames: 12, from: { y: 26, scale: .94, opacity: 0 }, ease: 'softLand' })
+  M.enter('#nextBox', { at: 204, frames: 10, from: { opacity: 0 } })
+  const lv = [[144, .3]]; for (let f = 147; f < 330; f += 3) lv.push([f, f < 196 ? .25 + .6 * Math.abs(Math.sin(f * 1.7) * Math.sin(f * .43)) : .05 + .05 * Math.abs(Math.sin(f)), 'softInOut'])
+  M.kf('#level', 'scaleX', lv)
+  M.kf('#go', 'scale', [[312, 1], [315, .955, 'softLand'], [324, .955]])
+  M.kf('#go', 'backgroundColor', [[312, '#ffffff'], [315, '#c9c9ce']])
+  M.mark(313, 'press', 'Space')
+
+  // 3. The wall lights up over the people; the camera walks backwards out of the words.
+  M.cut(324, { hide: ['#s2', '#both', '#dwom'], show: ['#s3', '#twi'] })
+  const S = 1 / .6115, close = { x: -373 * S, y: -36 * S, scale: S }, wide = { x: 0, y: 0, scale: 1 }
+  cam('#room', [[324, close], [340, close], [394, wide, 'softInOut'], [450, { x: -19, y: -4, scale: 1.02 }, 'cruise'], [540, { x: -134, y: -40, scale: 1.14 }, 'softInOut'], [666, { x: -40, y: -8, scale: 1.04 }], [738, { x: -86, y: -20, scale: 1.09 }, 'cruise']])
+  cam('#crowd', [[324, { x: -480, y: 520, scale: 1.5 }], [340, { x: -480, y: 520, scale: 1.5 }], [398, wide, 'softInOut'], [450, { x: -29, y: -4, scale: 1.03 }, 'cruise'], [540, { x: -210, y: 10, scale: 1.22 }, 'softInOut'], [666, { x: -58, y: 0, scale: 1.06 }], [738, { x: -134, y: -6, scale: 1.14 }, 'cruise']])
+  M.kf('#dark', 'opacity', [[324, .95], [340, .8], [394, .06, 'softInOut'], [540, 0], [666, .06], [738, 0]])
+  M.kf('#ink', 'strokeDasharray', [[324, 1]]); M.kf('#ink', 'strokeDashoffset', [[326, 1], [344, 0, 'softInOut']])
+  M.kf('#twiP', 'opacity', [[324, .0], [334, 1, 'softLand']])
+  M.show('#both', 450); M.kf('#both', 'opacity', [[450, 0], [463, 1, 'softInOut']]); M.mark(450, 'both', 'English joins')
+
+  // 4. No internet, and the service goes on.
+  M.cut(540, { hide: ['#s3', '#nobody', '#stroke5'], show: ['#s5', '#off'] })
+  M.words('#off', { at: 541, mech: 'rise', dist: 70, gaps: [4, 4, 9, 6], frames: 13, ease: 'softLand' })
+  M.kf('#haze', 'opacity', [[540, .62], [574, .62], [580, .16, 'accelExit'], [612, .13], [738, .3], [752, .62, 'softLand'], [810, .5]])
+  M.mark(576, 'off', 'the light goes')
+  cam('#cam5', [[540, wide], [612, at(960, 500, 1.05), 'cruise'], [738, wide], [810, at(960, 520, 1.03), 'cruise']])
+  M.kf('#crowd5', 'y', [[540, 40], [612, 0, 'cruise'], [738, 60], [756, 0, 'softLand'], [810, -14, 'cruise']])
+  M.cut(612, { hide: ['#s5'], show: ['#s4'] })
+  M.type('#typed', { at: 616, style: 'compose', events: [[0, 1], [3, 2], [5, 4], [9, 5], [13, 6], [15, 7], [19, 8], [22, 'all']], caret: '#caret', caretGap: 1, recenter: false })
+  M.enter('#result', { at: 640, frames: 9, from: { y: 14, opacity: 0 }, ease: 'softLand' })
+  cam('#cam4', [[612, at(228, 108, 4.4)], [634, at(240, 112, 4.1), 'cruise'], [650, at(290, 160, 3.3), 'softInOut'], [666, at(296, 180, 3.5), 'gentleIn']])
+  M.cut(666, { hide: ['#s4', '#twi', '#both'], show: ['#s3', '#dwom'] })
+
+  // 5. Nobody noticed. The stroke under the words is the stroke of the name.
+  M.cut(738, { hide: ['#s3', '#off'], show: ['#s5', '#nobody'] })
+  M.show('#stroke5', 767)
+  M.words('#nobody', { at: 739, mech: 'rise', dist: 80, gaps: [7], frames: 13, ease: 'softLand' })
+  const under = { x: 960 - 676 * 1.75, y: 425 - 420 * 1.75, scale: 1.75 }, home = { x: 960 - 632 * 1.02, y: 485 - 432 * 1.02, scale: 1.02 }
+  for (const p of ['x', 'y', 'scale']) { M.kf('#stroke5', p, [[0, under[p]]]); M.kf('#mark', p, [[0, under[p]], [810, under[p]], [834, home[p], 'softInOut']]) }
+  M.kf('#g5 .sweep', 'strokeDasharray', [[0, 1]]); M.kf('#g5 .sweep', 'strokeDashoffset', [[766, 1], [792, 0, 'softInOut']])
+  M.cut(810, { hide: ['#s5'], show: ['#s6'] })
+  M.kf('#haze6', 'opacity', [[810, .5], [836, .2, 'softInOut'], [899, .13]])
+  M.kf('#haze6', 'scale', [[810, 1.03], [899, 1.09]])
+  M.show('#bigC', 815); M.kf('#bigC', 'strokeDasharray', [[0, 1]]); M.kf('#bigC', 'strokeDashoffset', [[815, 1], [843, 0, 'softInOut']])
+  M.kf('#wipeR', 'scaleX', [[0, 0], [834, 0], [856, 1, 'softLand']])
+  M.words('#free', { at: 838, mech: 'rise', dist: 26, gaps: [2, 2, 3, 6, 3], frames: 10, ease: 'softLand' })
+}
+window.__ready = document.fonts.ready.then(() => Promise.all(['150px AB', '800 45px AV', '16px Inter'].map((f) => document.fonts.load(f, 'aɛƐɔƆ')))).then(() => Motion.loaded()).then(() => { build(); if (/selftest/.test(location.search)) Motion.selfTest(M, { samples: 24 }) })
+</script>
+</body>
+</html>

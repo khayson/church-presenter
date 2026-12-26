@@ -1,0 +1,62 @@
+[
+ {
+  "t": 10.433333333333334,
+  "sfx": "C:/Users/KHAYSON/.claude/skills/media-use/audio/assets/sfx/key-press.mp3",
+  "gain": -7
+ },
+ {
+  "t": 10.8,
+  "sfx": "C:/Users/KHAYSON/.claude/skills/media-use/audio/assets/sfx/impact-bass-1.mp3",
+  "gain": -9
+ },
+ {
+  "t": 20.533333333333335,
+  "sfx": "C:/Users/KHAYSON/.claude/skills/media-use/audio/assets/sfx/key-press.mp3",
+  "gain": -15
+ },
+ {
+  "t": 20.633333333333333,
+  "sfx": "C:/Users/KHAYSON/.claude/skills/media-use/audio/assets/sfx/key-press.mp3",
+  "gain": -15
+ },
+ {
+  "t": 20.7,
+  "sfx": "C:/Users/KHAYSON/.claude/skills/media-use/audio/assets/sfx/key-press.mp3",
+  "gain": -15
+ },
+ {
+  "t": 20.833333333333332,
+  "sfx": "C:/Users/KHAYSON/.claude/skills/media-use/audio/assets/sfx/key-press.mp3",
+  "gain": -15
+ },
+ {
+  "t": 20.966666666666665,
+  "sfx": "C:/Users/KHAYSON/.claude/skills/media-use/audio/assets/sfx/key-press.mp3",
+  "gain": -15
+ },
+ {
+  "t": 21.033333333333335,
+  "sfx": "C:/Users/KHAYSON/.claude/skills/media-use/audio/assets/sfx/key-press.mp3",
+  "gain": -15
+ },
+ {
+  "t": 21.166666666666668,
+  "sfx": "C:/Users/KHAYSON/.claude/skills/media-use/audio/assets/sfx/key-press.mp3",
+  "gain": -15
+ },
+ {
+  "t": 21.266666666666666,
+  "sfx": "C:/Users/KHAYSON/.claude/skills/media-use/audio/assets/sfx/key-press.mp3",
+  "gain": -9
+ },
+ {
+  "t": 19.2,
+  "sfx": "C:/Users/KHAYSON/.claude/skills/media-use/audio/assets/sfx/click-soft.mp3",
+  "gain": -6
+ },
+ {
+  "t": 25.533333333333335,
+  "sfx": "C:/Users/KHAYSON/.claude/skills/media-use/audio/assets/sfx/whoosh-short.mp3",
+  "gain": -17
+ }
+]

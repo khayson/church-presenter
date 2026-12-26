@@ -1,0 +1,12 @@
+# Made again by plates.py, music.py and render.sh
+assets/*.jpg
+assets/*.png
+audio/*.wav
+parts/
+look*
+stills/
+draft*
+*.mp4
+*.events.json
+# From the motionmaxxing skill (GSAP has its own licence): copy its runtime folder here
+runtime/
