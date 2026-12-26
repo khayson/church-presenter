@@ -88,6 +88,39 @@ impl Sermons {
         Ok(())
     }
 
+    /// Replaces the phrases heard from one time to another (both included) by corrected words. The verses heard there are kept.
+    /// Without words the phrases are taken out, verses too.
+    pub fn correct(&mut self, id: i64, from: i64, to: i64, text: &str) -> rusqlite::Result<()> {
+        let tx = self.conn.transaction()?;
+        let here = "sermon = ?1 AND at BETWEEN ?2 AND ?3";
+        if !text.trim().is_empty() {
+            // The first phrase gets all the words; min(id) is NULL, and nothing changes, when there is none.
+            let mut verses: Vec<String> = Vec::new();
+            {
+                let mut stmt = tx.prepare(&format!("SELECT verses FROM lines WHERE {here} ORDER BY id"))?;
+                let rows = stmt.query_map([id, from, to], |r| r.get::<_, String>(0))?;
+                for row in rows {
+                    for verse in row?.lines() {
+                        if !verses.iter().any(|v| v == verse) {
+                            verses.push(verse.to_string());
+                        }
+                    }
+                }
+            } // stmt ends here, so that the transaction can be finished below
+            tx.execute(
+                &format!("UPDATE lines SET text = ?4, verses = ?5 WHERE id = (SELECT min(id) FROM lines WHERE {here})"),
+                params![id, from, to, text.trim(), verses.join("\n")],
+            )?;
+            tx.execute(
+                &format!("DELETE FROM lines WHERE {here} AND id > (SELECT min(id) FROM lines WHERE {here})"),
+                [id, from, to],
+            )?;
+        } else {
+            tx.execute(&format!("DELETE FROM lines WHERE {here}"), [id, from, to])?;
+        }
+        tx.commit()
+    }
+
     pub fn delete(&mut self, id: i64) -> rusqlite::Result<()> {
         let tx = self.conn.transaction()?;
         tx.execute("DELETE FROM lines WHERE sermon = ?1", [id])?;
@@ -116,6 +149,24 @@ mod tests {
         assert_eq!(first.len(), 2);
         assert_eq!(first[0], Line { at: 1000, text: "Open to John 3:16.".into(), verses: vec!["John 3:16".into(), "Psalms 23:1".into()] });
         assert!(first[1].verses.is_empty());
+    }
+
+    #[test]
+    fn corrected_words_take_the_place_of_a_few_phrases() {
+        let mut s = sermons();
+        s.add(1000, "Open to Jon", &["John 3:16".into()]).unwrap();
+        s.add(1010, "three sixteen", &["John 3:16".into(), "Psalms 23:1".into()]).unwrap();
+        s.add(1070, "Amen.", &[]).unwrap();
+        let id = s.list("").unwrap()[0].id;
+        s.correct(id, 1000, 1010, " Open to John 3:16. ").unwrap();
+        let lines = s.lines(id).unwrap();
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0], Line { at: 1000, text: "Open to John 3:16.".into(), verses: vec!["John 3:16".into(), "Psalms 23:1".into()] });
+        assert_eq!(lines[1].text, "Amen.");
+        s.correct(id, 1070, 1070, "").unwrap();
+        assert_eq!(s.lines(id).unwrap().len(), 1);
+        s.correct(id + 1, 0, 5000, "Another sermon").unwrap(); // nothing there, nothing added
+        assert_eq!(s.lines(id).unwrap()[0].text, "Open to John 3:16.");
     }
 
     #[test]

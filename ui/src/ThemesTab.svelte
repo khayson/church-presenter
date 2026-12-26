@@ -1,13 +1,15 @@
 <script lang="ts">
   import { ask } from '@tauri-apps/plugin-dialog'
+  import Designs from './Designs.svelte'
   import Photos from './Photos.svelte'
   import Screen from './Screen.svelte'
-  import { FONTS, fontName, type ThemeFor } from './themes'
+  import { FONTS, fontName, themeWith, type ThemeFor } from './themes'
   import type { Theme } from './types'
 
   let { themes = $bindable(), themeFor = $bindable() }: { themes: Theme[]; themeFor: ThemeFor } = $props()
 
   let picked = $state(themes[0].id)
+  let designs: Designs
   const theme = $derived(themes.find((t) => t.id === picked) ?? themes[0])
 
   // Real words in both languages, so the letters that matter here are on show.
@@ -32,6 +34,7 @@
 
 <div class="themes">
   <ul class="tiles" aria-label="Themes">
+    <li><button onclick={() => designs.open(sample, (look) => { if (look) picked = themeWith(themes, look) })}>Add from a slide design</button></li>
     {#each themes as t (t.id)}
       {@const uses = kinds.filter(([kind]) => themeFor[kind] === t.id).map(([, name]) => name)}
       <li>
@@ -67,7 +70,7 @@
     <label>Thickness <input type="range" min="300" max="900" step="100" bind:value={theme.weight} /></label>
     <label>Largest text size <input type="range" min="3" max="11" step="0.5" bind:value={theme.size} /></label>
     <label>Lines start
-      <select bind:value={theme.align}><option value="center">Centred</option><option value="left">On the left</option></select>
+      <select bind:value={theme.align}><option value="center">Centred</option><option value="left">On the left</option><option value="right">On the right</option></select>
     </label>
     <label>Text sits
       <select bind:value={theme.place}><option value="top">At the top</option><option value="center">In the middle</option><option value="bottom">At the bottom</option></select>
@@ -82,4 +85,5 @@
       <button type="button" disabled={themes.length === 1} onclick={remove}>Delete theme</button>
     </div>
   </form>
+  <Designs bind:this={designs} />
 </div>

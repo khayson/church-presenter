@@ -42,6 +42,8 @@ struct Theme {
     dim: f32,                // 0 to 1: how much of the background colour is laid over the picture, so text stays readable
     align: String,           // left or center
     place: String,           // top, center or bottom
+    parts: Option<serde_json::Value>, // from a slide design: its shapes and pictures; only the UI reads these two
+    room: Option<serde_json::Value>,  // and the space it leaves for the words
 }
 
 /// Everything the output windows show. The operator sends the whole thing on every change.
@@ -353,6 +355,12 @@ fn rename_sermon(id: i64, title: String, state: State<AppState>) -> Result<(), S
     state.sermons.lock().unwrap().rename(id, &title).map_err(|e| e.to_string())
 }
 
+/// Puts corrected words in place of what was heard between two times.
+#[tauri::command]
+fn correct_sermon(id: i64, from: i64, to: i64, text: String, state: State<AppState>) -> Result<(), String> {
+    state.sermons.lock().unwrap().correct(id, from, to, &text).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn delete_sermon(id: i64, state: State<AppState>) -> Result<(), String> {
     state.sermons.lock().unwrap().delete(id).map_err(|e| e.to_string())
@@ -440,7 +448,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             search, bibles, books, adjacent, set_output, get_output, screens, place_output, write_text, read_schedule,
             list_songs, save_song, delete_song, import_easyworship, start_speech, stop_speech, transcribe, detect,
-            add_line, list_sermons, sermon_lines, rename_sermon, delete_sermon, usb_drive
+            add_line, list_sermons, sermon_lines, rename_sermon, correct_sermon, delete_sermon, usb_drive
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

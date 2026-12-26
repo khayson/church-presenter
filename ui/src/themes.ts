@@ -36,6 +36,16 @@ export function withPhotoThemes(themes: Theme[]): Theme[] {
   return [...themes, ...PHOTO_THEMES.map((t, i) => ({ ...t, id: free + i }))]
 }
 
+// The number of the theme with this look; it is added when there is none yet.
+export function themeWith(themes: Theme[], look: Omit<Theme, 'id'>): number {
+  const text = (t: Omit<Theme, 'id'>) => JSON.stringify({ ...t, id: 0 })
+  const there = themes.find((t) => text(t) === text(look))
+  if (there) return there.id
+  const id = Math.max(0, ...themes.map((t) => t.id)) + 1
+  themes.push({ ...look, id })
+  return id
+}
+
 // Which theme each kind of item uses. Pictures and videos fill the screen and designed slides have their own look, so they need none.
 export type ThemeFor = Record<Exclude<Item['kind'], 'media' | 'design'>, number>
 export const DEFAULT_FOR: ThemeFor = { scripture: 1, song: 1, text: 1 }

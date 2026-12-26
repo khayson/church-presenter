@@ -51,18 +51,41 @@ export function readable(background: string): string {
   return r * 0.3 + g * 0.59 + b * 0.11 > 140 ? '#101418' : '#ffffff'
 }
 
-// Turns the slides of a song or text into ones that can be decorated, looking the way its theme shows them. size is fit() from types.ts.
-export function designFrom(s: Slide, theme: Theme | null, size: (text: string, max?: number) => number): Design {
+// Lays out a slide of words the way its theme shows it: in the slide design the theme was made from, or plainly. size is fit() from types.ts.
+export function designFrom(s: Slide, theme: Theme | null, size: (text: string, max?: number, w?: number, h?: number) => number): Design {
   const look = { font: theme?.font ?? FONTS[0], color: theme?.color ?? '#ffffff', align: theme?.align ?? 'center' }
-  const inside = 0.92 // those slides are measured inside their margins
-  const room = s.caption ? 41 : 48.25
-  const words = { ...look, size: Math.round(size(s.also ? `${s.text}\n\n${s.also}` : s.text, theme?.size) * inside * 10) / 10, weight: theme?.weight ?? 500 }
+  const { x, y, w, h } = theme?.room ?? { x: 4, y: 4, w: 92, h: 48.25 }
+  const room = s.caption ? h - 7.25 : h
+  const inside = 0.92 // plain slides are measured inside their margins
+  // Bold letters are a little wider than fit() thinks, and there is no margin to run into here.
+  const most = theme?.room ? Math.min(...[s.text, s.also ?? ''].map((t) => size(t, theme.size, w * 0.93, s.also ? room / 2 - 1 : room)))
+    : size(s.also ? `${s.text}\n\n${s.also}` : s.text, theme?.size) * inside
+  const words = { ...look, size: Math.round(most * 10) / 10, weight: theme?.weight ?? 500 }
   const parts: Part[] = s.also // two languages meet in the middle
-    ? [newText({ x: 4, y: 4, w: 92, h: room / 2 - 1 }, s.text, { ...words, place: 'bottom' }),
-       newText({ x: 4, y: 5 + room / 2, w: 92, h: room / 2 - 1 }, s.also, { ...words, place: 'top', opacity: 0.85 })]
-    : [newText({ x: 4, y: 4, w: 92, h: room }, s.text, { ...words, place: theme?.place ?? 'center' })]
-  if (s.caption) parts.push(newText({ x: 4, y: 46.5, w: 92, h: 6 }, s.caption, { ...look, size: 3.2 * inside, opacity: 0.8 }))
-  return { background: theme?.background ?? '#000000', picture: theme?.picture ?? null, dim: theme?.dim ?? 0.5, parts }
+    ? [newText({ x, y, w, h: room / 2 - 1 }, s.text, { ...words, place: 'bottom' }),
+       newText({ x, y: y + 1 + room / 2, w, h: room / 2 - 1 }, s.also, { ...words, place: 'top', opacity: 0.85 })]
+    : [newText({ x, y, w, h: room }, s.text, { ...words, place: theme?.place ?? 'center' })]
+  if (s.caption) parts.push(newText({ x, y: y + h - 5.75, w, h: 6 }, s.caption, { ...look, size: 3.2 * inside, opacity: 0.8 }))
+  return { background: theme?.background ?? '#000000', picture: theme?.picture ?? null, dim: theme?.dim ?? 0.5, parts: [...(theme?.parts ?? []), ...parts] }
+}
+
+// A theme made from a slide design, so verses, songs and texts can be shown in it. Its own words are left out; the other words
+// get the column of its largest text, as high as the shapes above and below it allow.
+export function lookOf(name: string, d: Design): Omit<Theme, 'id'> {
+  const texts = d.parts.filter((p) => p.type === 'text').sort((a, b) => b.w * b.h - a.w * a.h)
+  const parts = d.parts.filter((p) => p.type !== 'text')
+  const main = texts[0] ?? newText({ x: 6, y: 5, w: 88, h: 46 }, '', { color: readable(d.background), align: 'center' })
+  let top = 5, bottom = HEIGHT - 5
+  for (const p of parts) {
+    if (p.x + p.w <= main.x || p.x >= main.x + main.w || (p.type === 'shape' && p.fade)) continue
+    if (p.y + p.h <= main.y + 1) top = Math.max(top, p.y + p.h + 2)
+    else if (p.y >= main.y + main.h - 1) bottom = Math.min(bottom, p.y - 2)
+  }
+  return {
+    name, font: main.font, weight: Math.min(main.weight, 700), size: 6, color: main.color, background: d.background, picture: d.picture,
+    dim: d.picture ? Math.max(d.dim, 0.45) : d.dim, // more words than the design had, so more of the photo is covered
+    align: main.align, place: d.picture && main.y + main.h / 2 > HEIGHT * 0.6 ? 'bottom' : 'center', parts, room: { x: main.x, y: top, w: main.w, h: bottom - top },
+  }
 }
 
 const NEAR = 0.8 // how close an edge has to be before it is pulled into line

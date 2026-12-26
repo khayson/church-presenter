@@ -2,6 +2,7 @@
   import { untrack } from 'svelte'
   import { convertFileSrc } from '@tauri-apps/api/core'
   import { photoUrl } from './photos'
+  import { designFrom } from './design'
   import Drawing from './Drawing.svelte'
   import { fit, isVideo, type Slide, type Theme } from './types'
 
@@ -25,12 +26,12 @@
     if (!untrack(() => paused)) player.play().catch(() => {}) // a video that has ended does not start again by itself
   })
 
-  const design = $derived(!black && !logo ? slide?.design : undefined)
-  const themed = $derived(!black && !logo && slide && !slide.media && !slide.design ? theme : null)
+  const design = $derived(black || logo ? undefined : slide?.design ?? (slide && !slide.media && theme?.parts ? designFrom(slide, theme, fit) : undefined))
+  const themed = $derived(!black && !logo && slide && !slide.media && !design ? theme : null)
   const place = { top: 'flex-start', center: 'center', bottom: 'flex-end' }
 </script>
 
-<div class="screen" class:left={themed?.align === 'left'} style:color={themed?.color} style:background-color={design?.background ?? themed?.background}
+<div class="screen" class:left={themed?.align === 'left'} class:right={themed?.align === 'right'} style:color={themed?.color} style:background-color={design?.background ?? themed?.background}
      style:font-family={themed && `'${themed.font}', 'Noto Sans Variable', sans-serif`} style:font-weight={themed?.weight}
      style:justify-content={themed && place[themed.place]}>
   {#if black}

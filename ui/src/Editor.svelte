@@ -6,14 +6,14 @@
   import { copyTitle, readFile, slidesFrom, withVerses, type Found } from './notes'
   import Screen from './Screen.svelte'
   import { load } from './store'
-  import { blocks, fit, ref, nameSlide, splitSlides, writtenItem, type Item, type Song, type Theme, type Verse, type Written } from './types'
+  import { blocks, fit, ref, nameSlide, splitSlides, writtenItem, type Item, type Slide, type Song, type Theme, type Verse, type Written } from './types'
 
   // Where songs and texts are written. It takes the schedule's place, so everything that runs the service stays in reach,
   // and it saves by itself, so the operator can leave it at any moment.
   // onsaved gets the item as it is now, the title it had, and the song this editor was opened with; themeOf says which theme it will use; scheduled, whether it is in the schedule.
-  let { kind: openedKind, song: openedSong, themes, themeOf, scheduled, onshow, onsaved, oncopy, ondesign, onschedule, ondeleted, onclose }: {
+  let { kind: openedKind, song: openedSong, themes, themeOf, scheduled, onshow, onsaved, oncopy, ondesign, ondress, onschedule, ondeleted, onclose }: {
     kind: Written; song: Song; themes: Theme[]; themeOf: (item: Item) => Theme | null; scheduled: boolean
-    oncopy: (song: Song) => void; ondesign: (song: Song) => void; onschedule: (item: Item) => void
+    oncopy: (song: Song) => void; ondesign: (song: Song) => void; ondress: (slide: Slide, use: (theme: number | null) => void) => void; onschedule: (item: Item) => void
     onshow: (item: Item, at: number) => void; onsaved: (item: Item, was: string, opened: Song) => void; ondeleted: () => void; onclose: () => void
   } = $props()
 
@@ -42,6 +42,12 @@
   const now = () => (title ? { ...$state.snapshot(song), title } : null)
   const keeper = new Keeper(kind, opened, now, (kept, was) => onsaved(writtenItem(kind, kept), was, opened))
   onDestroy(() => keeper.close())
+
+  // Also called from Preview, when the one shown there is open here.
+  export function useTheme(id: number | null) {
+    song.theme = id
+    change()
+  }
 
   function change() {
     told = ''
@@ -170,6 +176,7 @@
       <option value={null}>Same theme as other {kind}s</option>
       {#each themes as t (t.id)}<option value={t.id}>{t.name}</option>{/each}
     </select>
+    <button onclick={() => ondress(item.slides[at] ?? { text: title || 'Your words', caption: '' }, useTheme)} title="Shows these words in one of the ready-made slides, or in one of yours">Slide design</button>
   </div>
   <div class="edit-bar">
     {#if kind === 'song'}
@@ -211,7 +218,7 @@
     <div class="buttons">
       <button onclick={remove}>Delete</button>
       <button disabled={!item.slides.length} onclick={copy}>Make a copy</button>
-      <button disabled={!item.slides.length} onclick={design} title="Opens these words in the slide editor, to add pictures, shapes and colours">Design slides</button>
+      <button disabled={!item.slides.length} onclick={design} title="Opens these words in the slide editor, to add pictures, shapes and colours">Lay out by hand</button>
     </div>
     <div class="buttons">
       <button disabled={!item.slides.length || scheduled} onclick={scheduleIt}>{scheduled ? 'In the schedule' : 'Add to schedule'}</button>

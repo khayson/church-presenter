@@ -1,4 +1,4 @@
-import type { Design } from './design.ts'
+import type { Box, Design, Part } from './design.ts'
 
 // Verse mirrors the Rust `Verse` in src-tauri/src/bible.rs, Song mirrors songs.rs; Slide and Output mirror src-tauri/src/lib.rs.
 export type Verse = { bible?: string; book: number; book_name: string; chapter: number; verse: number; text: string; also?: Also | null }
@@ -11,7 +11,8 @@ export type Slide = { text: string; caption: string; also?: string; label?: stri
 // How slides look on the projector; the fields are explained on the Rust `Theme`. size = largest text size, in % of the screen's width.
 export type Theme = {
   id: number; name: string; font: string; weight: number; size: number; color: string
-  background: string; picture: string | null; dim: number; align: 'left' | 'center'; place: 'top' | 'center' | 'bottom'
+  background: string; picture: string | null; dim: number; align: 'left' | 'center' | 'right'; place: 'top' | 'center' | 'bottom'
+  parts?: Part[]; room?: Box // made from a slide design: its shapes and pictures, and the space they leave for the words
 }
 export type Output = {
   slide: Slide | null; next: Slide | null; black: boolean; logo: string | null; alert: string | null
@@ -117,14 +118,14 @@ export const mediaItem = (path: string): Item =>
 
 // Largest text size, in % of a 16:9 screen's width and at most `max`, at which this text fits on the screen.
 // The text area is 92% wide and 42% (of the width) high, which leaves room for the caption and an alert;
-// a letter is about 0.56 as wide as the text size and a line 1.3 times as high.
-export function fit(text: string, max = 6): number {
+// (unless w and h say how much room there is); a letter is about 0.56 as wide as the text size and a line 1.3 times as high.
+export function fit(text: string, max = 6, w = 92, h = 42): number {
   const lines = text.split('\n')
   for (let size = max; size > 1; size -= 0.1) {
     // Two letters less per line than fit exactly, because lines break between words.
-    const perLine = 92 / (size * 0.56) - 2
+    const perLine = w / (size * 0.56) - 2
     const rows = lines.reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / perLine)), 0)
-    if (rows * size * 1.3 <= 42) return size
+    if (rows * size * 1.3 <= h) return size
   }
   return 1
 }

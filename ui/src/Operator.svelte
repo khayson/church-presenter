@@ -3,7 +3,9 @@
   import { listen } from '@tauri-apps/api/event'
   import { ask, message, open, save as chooseSave } from '@tauri-apps/plugin-dialog'
   import { tick } from 'svelte'
+  import { pack } from './design'
   import Designer from './Designer.svelte'
+  import Designs from './Designs.svelte'
   import Editor from './Editor.svelte'
   import Icon from './Icon.svelte'
   import Listen from './Listen.svelte'
@@ -15,17 +17,19 @@
   import Splitter from './Splitter.svelte'
   import ThemesTab from './ThemesTab.svelte'
   import WordsTab from './WordsTab.svelte'
+  import { slidesFrom } from './notes'
   import { load, save } from './store'
-  import { DEFAULT_FOR, STARTERS, withPhotoThemes, type ThemeFor } from './themes'
+  import { DEFAULT_FOR, STARTERS, themeWith, withPhotoThemes, type ThemeFor } from './themes'
   import {
-    fileName, isVideo, parseSchedule, placement, scheduleText, verseSlide,
-    type Item, type Output, type Placement, type ScreenInfo, type Song, type Theme, type Verse, type Written,
+    fileName, isVideo, parseSchedule, placement, scheduleText, verseSlide, writtenItem,
+    type Item, type Output, type Placement, type ScreenInfo, type Slide, type Song, type Theme, type Verse, type Written,
   } from './types'
 
   // Flow: Library → Preview → Live. The schedule holds the service order and feeds Preview too.
   let schedule: Item[] = $state.raw(load('schedule', []))
   let preview: Item | null = $state.raw(null)
   let previewAt = $state(0)
+  let correcting = $state(false) // the words of the verse in Preview
   let live: Item | null = $state.raw(null)
   let liveAt = $state(0)
   let shown: Item[] = $state.raw([]) // what was live earlier in this service, newest first
@@ -72,6 +76,8 @@
   let liveView: 'list' | 'slides' = $state(load('liveView', 'list'))
   let listenOpen: boolean = $state(load('listenOpen', true))
   let designer: HTMLDialogElement
+  let designs: Designs
+  let editor: Editor | undefined = $state()
 
   $effect(() => save('schedule', schedule))
   $effect(() => save('desk', layout))
@@ -123,6 +129,55 @@
   function show(item: Item, at: number) {
     preview = item
     previewAt = at
+    correcting = false
+  }
+
+  // Changes what is in Preview, and the same item in the schedule. What is live stays as it is until Go live.
+  function change(to: Partial<Item>) {
+    const was = preview!
+    const now = { ...was, ...to }
+    schedule = schedule.map((i) => (i === was ? now : i))
+    preview = now
+  }
+  const correct = (to: Partial<Slide>) => change({ slides: preview!.slides.map((s, i) => (i === previewAt ? { ...s, ...to } : s)) })
+
+  // What an item was made from. When that is not in the library (any more), its slides become a new one.
+  async function source(item: Item): Promise<Song> {
+    const all = item.song ? await invoke<Song[]>('list_songs', { kind: item.kind, query: item.title }) : []
+    return all.find((s) => s.id === item.song && s.title.trim() === item.title) ?? {
+      id: 0, title: item.title, theme: item.theme ?? null,
+      lyrics: item.kind === 'design' ? pack(item.slides.flatMap((s) => (s.design ? [s.design] : [])))
+        : item.slides.map((s) => [s.label, s.text, s.caption && `— ${s.caption}`].filter(Boolean).join('\n')).join('\n\n'),
+    }
+  }
+
+  async function editPreview() {
+    const item = preview!
+    if (item.kind === 'scripture') return void (correcting = !correcting)
+    try {
+      const song = await source(item)
+      if (item.kind === 'design') design(song)
+      else edit(item.kind as Written, song)
+    } catch (e) {
+      problem(e)
+    }
+  }
+
+  // Asks for a slide design for some words, and hands on the number of its theme.
+  const dress = (slide: Slide, use: (theme: number | null) => void) => designs.open(slide, (look) => use(look && themeWith(themes, look)))
+
+  // A song or text keeps its design in the library; a passage only in this service.
+  async function dressPreview(theme: number | null) {
+    const item = preview!
+    if (item.song && editing?.kind === item.kind && editingId === item.song) return editor?.useTheme(theme)
+    try {
+      const song = item.song ? { ...(await source(item)), theme } : null
+      if (!song?.id) return change({ theme: theme ?? undefined })
+      await invoke('save_song', { kind: item.kind, song })
+      written(writtenItem(item.kind as Written, song), item.title, song)
+    } catch (e) {
+      problem(e)
+    }
   }
 
   function goLive(item = preview, at = previewAt) {
@@ -221,7 +276,7 @@
       const v = await invoke<Verse | null>('adjacent', { verse: edge, forward: by > 0 })
       if (!v) return
       const verses = by > 0 ? [...live.verses, v] : [v, ...live.verses]
-      live = { ...live, verses, slides: verses.map(verseSlide) }
+      live = { ...live, verses, slides: by > 0 ? [...live.slides, verseSlide(v)] : [verseSlide(v), ...live.slides] } // corrected ones stay corrected
       liveAt = by > 0 ? at : 0
     }
   }
@@ -299,10 +354,10 @@
   function onkeydown(e: KeyboardEvent) {
     if (designer.open) return // Esc closes the theme designer; nothing typed there may reach the projector
     if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'b') { e.preventDefault(); return findVerse() }
-    if ((e.target as HTMLElement).closest?.('.editor, .designs')) return // nor anything pressed while writing a song or designing, Esc included
+    if ((e.target as HTMLElement).closest?.('.editor, .designs, .correct')) return // nor anything pressed while writing a song or designing, Esc included
     const typing = (e.target as HTMLElement).matches?.('textarea, select, input[type=range], input[type=color]')
     if (e.key === 'Enter' && e.ctrlKey && !typing) goLive()
-    else if (e.key === 'Escape' && !(e.target as HTMLElement).closest?.('[popover]')) clear() // Esc in the alert box only closes it
+    else if (e.key === 'Escape' && !document.querySelector(':popover-open')) clear() // Esc only closes an open box, such as the alert
     else if (e.altKey) return
     else if (!typing && live && (e.key === 'ArrowDown' || e.key === 'PageDown')) step(1)
     else if (!typing && live && (e.key === 'ArrowUp' || e.key === 'PageUp')) step(-1)
@@ -431,13 +486,17 @@
           <div class="pane" hidden={tab !== 'text'}><WordsTab kind="text" saved={wordsSaved} editing={editing?.kind === 'text' ? editingId : 0} onshow={show} onlive={goLive} onedit={(s) => edit('text', s)} /></div>
           <div class="pane" hidden={tab !== 'design'}><SlidesTab saved={wordsSaved} editing={drawnId} onshow={show} onlive={goLive} onedit={design} /></div>
           <div class="pane" hidden={tab !== 'media'}><MediaTab onshow={show} onlive={goLive} onlogo={(p) => { logo = p; logoOn = false }} /></div>
-          <div class="pane" hidden={tab !== 'sermons'}><SermonsTab active={tab === 'sermons'} saved={phrasesSaved} /></div>
+          <div class="pane" hidden={tab !== 'sermons'}><SermonsTab active={tab === 'sermons'} saved={phrasesSaved} onslides={(title, words) => { tab = 'text'; edit('text', { id: 0, title, lyrics: slidesFrom(words), theme: null }) }} /></div>
         </section>
 
         <Splitter bind:value={layout.library} min={35} max={80} reset={DEFAULT.library} label="Resize the library" />
 
         <section class="panel preview" aria-labelledby="prev-h">
-          <header class="head"><h2 id="prev-h">Preview</h2><span class="item-title">{preview?.title ?? ''}</span></header>
+          <header class="head"><h2 id="prev-h">Preview</h2><span class="item-title grow">{preview?.title ?? ''}</span>
+            {#if preview && preview.kind !== 'media'}
+              <button aria-pressed={correcting} onclick={editPreview} title={preview.kind === 'scripture' ? 'Change the words of this verse, for this service' : 'Change the words'}><Icon name="edit" size={16} />Edit</button>
+              {#if preview.kind !== 'design'}<button onclick={() => dress(preview!.slides[previewAt], dressPreview)} title="Show these words in one of the ready-made slides, or in one of yours"><Icon name="themes" size={16} />Design</button>{/if}
+            {/if}</header>
           {#if preview}
             <div class="scroll stagebox">
               <Screen slide={preview.slides[previewAt]} theme={themeOf(preview)} />
@@ -446,6 +505,16 @@
                   <button disabled={previewAt === 0} onclick={() => previewAt--} aria-label="Previous slide in Preview"><Icon name="prev" /></button>
                   <span class="num muted">{previewAt + 1} of {preview.slides.length}</span>
                   <button disabled={previewAt === preview.slides.length - 1} onclick={() => previewAt++} aria-label="Next slide in Preview"><Icon name="next" /></button>
+                </div>
+              {/if}
+              {#if correcting}
+                {@const s = preview.slides[previewAt]}
+                <div class="correct">
+                  <label>Words <textarea {@attach (box) => box.focus()} value={s.text} oninput={(e) => correct({ text: e.currentTarget.value })}></textarea></label>
+                  {#if s.also !== undefined}<label>Second language <textarea value={s.also} oninput={(e) => correct({ also: e.currentTarget.value })}></textarea></label>{/if}
+                  <label>Reference <input value={s.caption} oninput={(e) => correct({ caption: e.currentTarget.value })} /></label>
+                  <p class="muted">For this service only. The Bible stays as it is.</p>
+                  {#if preview.verses?.[previewAt]}<div class="buttons"><button onclick={() => correct(verseSlide(preview!.verses![previewAt]))}>Put the verse back</button></div>{/if}
                 </div>
               {/if}
             </div>
@@ -490,8 +559,8 @@
       {#if editing}
         <div class="editor-box" hidden={!writing}>
           {#key editing}
-            <Editor {...editing} {themes} {themeOf} onshow={show} scheduled={!!editingId && schedule.some((i) => i.kind === editing?.kind && i.song === editingId)}
-                    onsaved={written} oncopy={(s) => edit(editing!.kind, s)} ondesign={design} onschedule={(i) => (schedule = [...schedule, i])} onclose={() => (writing = false)}
+            <Editor bind:this={editor} {...editing} {themes} {themeOf} onshow={show} scheduled={!!editingId && schedule.some((i) => i.kind === editing?.kind && i.song === editingId)}
+                    onsaved={written} oncopy={(s) => edit(editing!.kind, s)} ondesign={design} ondress={dress} onschedule={(i) => (schedule = [...schedule, i])} onclose={() => (writing = false)}
                     ondeleted={() => { writing = false; editing = null; editingId = 0; wordsSaved++ }} />
           {/key}
         </div>
@@ -532,6 +601,8 @@
       </section>
     </div>
   </div>
+
+  <Designs bind:this={designs} />
 
   <!-- The whole window, so the slide being designed is large. What is live keeps its own copy of its theme. -->
   <dialog class="designer" bind:this={designer} aria-labelledby="themes-h">

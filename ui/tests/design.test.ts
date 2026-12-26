@@ -1,11 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { arrow, designFrom, designItem, handles, HEIGHT, lineUp, newShape, newText, pack, resize, snap, turnTo, unpack } from '../src/design.ts'
+import { arrow, designFrom, lookOf, designItem, handles, HEIGHT, lineUp, newShape, newText, pack, resize, snap, turnTo, unpack } from '../src/design.ts'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { GRAPHICS } from '../src/graphics.ts'
 import { PHOTOS, photoUrl } from '../src/photos.ts'
 import { TEMPLATES } from '../src/templates.ts'
-import { PHOTO_THEMES, STARTERS, withPhotoThemes } from '../src/themes.ts'
+import { PHOTO_THEMES, STARTERS, themeWith, withPhotoThemes } from '../src/themes.ts'
 import { fit, parseSchedule, scheduleText } from '../src/types.ts'
 
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} is not ${b}`)
@@ -36,6 +36,27 @@ test('every photo is there, with a small copy and its credit', () => {
   }
   assert.equal(readdirSync(new URL('photos/small/', folder)).length, PHOTOS.length)
   assert.equal(photoUrl('C:\\church\\choir.jpg'), null)
+})
+
+test('any words can be shown in a slide design', () => {
+  const psalm = 'The LORD is my shepherd; I shall not want. '.repeat(9)
+  for (const t of TEMPLATES) {
+    const theme = { ...lookOf(t.name, t.make()), id: 1 }, d = designFrom({ text: psalm, also: 'Awurade ne me hwɛfoɔ', caption: 'Psalms 23:1' }, theme, fit)
+    const words = d.parts.flatMap((p) => (p.type === 'text' ? [p] : []))
+    assert.deepEqual(words.map((p) => p.text), [psalm, 'Awurade ne me hwɛfoɔ', 'Psalms 23:1'], t.name) // none of the design's own words
+    assert.equal(d.parts.length - 3, t.make().parts.filter((p) => p.type !== 'text').length, t.name)
+    for (const p of words) assert.ok(p.x >= 0 && p.x + p.w <= 100 && p.y >= 0 && p.y + p.h <= HEIGHT && p.h > 5 && p.size > 1, `${t.name} ${JSON.stringify(p)}`)
+  }
+  const list = lookOf('Announcements', TEMPLATES.find((t) => t.name === 'Announcements')!.make())
+  assert.ok(list.room!.y > 10) // under the blue bar
+  assert.equal(lookOf('Empty', { background: '#ffffff', picture: null, dim: 0, parts: [] }).color, '#101418')
+})
+
+test('the same slide design is one theme', () => {
+  const themes = structuredClone(STARTERS), look = lookOf('Harvest', TEMPLATES.find((t) => t.name === 'Harvest')!.make())
+  const id = themeWith(themes, look)
+  assert.equal(themeWith(JSON.parse(JSON.stringify(themes)), look), id) // after a restart too
+  assert.equal(themes.length, STARTERS.length + 1)
 })
 
 test('photo themes are added to the own ones without taking their numbers', () => {

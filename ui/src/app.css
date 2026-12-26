@@ -43,6 +43,7 @@ input:not([type]), textarea, select { min-height: 36px; padding: 5px 11px; backg
   display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 4%;
 }
 .screen.left { align-items: flex-start; text-align: left; }
+.screen.right { align-items: flex-end; text-align: right; }
 .screen p { position: relative; white-space: pre-line; font-size: calc(var(--f) * var(--unit)); }
 .screen .also { margin-top: .7em; opacity: .85; }
 .screen small { position: relative; margin-top: calc(1.2 * var(--unit)); font-size: calc(3.2 * var(--unit)); opacity: .8; }
@@ -328,6 +329,18 @@ input[type='color'] { width: 64px; height: 36px; padding: 2px; background: var(-
 .layouts .art { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: 10px; }
 .layouts .signs { grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); }
 svg.part * { pointer-events: none; } /* a click counts for the whole drawing */
+/* Slide designs for words that are there already: in the middle, because it is opened from several places. */
+.middle:popover-open { position-area: none; inset: 0; margin: auto; }
+.layouts .bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; }
+.layouts .bar h2 { flex: 1; margin: 0; }
+.preview .head { align-items: center; }
+.preview .head button { min-height: 32px; padding: 0 10px; }
+.correct, .correct label { display: grid; gap: 4px; }
+.stagebox .correct { margin-top: 10px; }
+.stagebox:has(.correct) .screen { width: min(100%, max(13rem, calc((100cqh - 22rem) * 1.78))); } /* room for the words */
+.correct textarea { width: 100%; field-sizing: content; min-height: 3.2em; resize: none; line-height: 1.5; } /* as high as its words */
+.reading .correct { margin-top: 10px; }
+.reading .num { user-select: none; } /* times are not copied into slides */
 .pictures:popover-open { width: min(54rem, 92vw); max-height: min(40rem, 78vh); overflow-y: auto; }
 .photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 10px; }
 .photos img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
