@@ -1,6 +1,5 @@
 <script lang="ts">
   import { convertFileSrc, invoke } from '@tauri-apps/api/core'
-  import { open } from '@tauri-apps/plugin-dialog'
   import { flushSync, onDestroy, onMount, untrack } from 'svelte'
   import { arrow, designFrom, handles, designItem, designSlide, HEIGHT, lineUp, newGraphic, newPicture, newShape, newText, pack, readable, resize, snap, turnTo, unpack, type Box, type Design, type Part } from './design'
   import Drawing, { placeOf, styleOf } from './Drawing.svelte'
@@ -8,6 +7,8 @@
   import Icon from './Icon.svelte'
   import { Keeper } from './keeper.svelte'
   import { copyTitle, sunday } from './notes'
+  import { photoUrl } from './photos'
+  import Photos from './Photos.svelte'
   import Screen from './Screen.svelte'
   import { load } from './store'
   import { TEMPLATES } from './templates'
@@ -36,7 +37,9 @@
   let newSlide: HTMLElement
   let layouts: HTMLElement
   let graphics: HTMLElement
-  let choosing = $state('') // which of the two is open; their pictures are only drawn then
+  let pictures: HTMLElement
+  let pictureFor: 'new' | 'background' | 'part' = $state('new')
+  let choosing = $state('') // which of the three is open; their pictures are only drawn then
   let versePop: HTMLElement
   let reference = $state('')
   let verseError = $state('')
@@ -121,22 +124,24 @@
     canvas.focus()
   }
 
-  const pictures = [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif'] }]
-  async function addPicture() {
-    const path = await open({ title: 'Choose a picture', filters: pictures })
-    if (!path) return
+  function choosePicture(e: MouseEvent, what: typeof pictureFor) {
+    pictureFor = what
+    pictures.showPopover({ source: e.currentTarget as HTMLElement })
+  }
+  async function usePicture(path: string) {
+    pictures.hidePopover()
+    if (pictureFor === 'new') return addPicture(path)
+    if (pictureFor === 'background') slide.picture = path
+    else if (part?.type === 'picture') part.path = path // the frame stays as it is
+    changed()
+  }
+  async function addPicture(path: string) {
     const picture = new Image()
-    picture.src = convertFileSrc(path)
+    picture.src = photoUrl(path) ?? convertFileSrc(path)
     await picture.decode().catch(() => {}) // one that can't be read gets a square frame
     const shape = picture.naturalHeight / picture.naturalWidth || 1
     const w = Math.min(50, (HEIGHT - 10) / shape), h = w * shape
     add(newPicture({ x: 50 - w / 2, y: (HEIGHT - h) / 2, w, h }, path))
-  }
-  async function backdrop() {
-    const path = await open({ title: 'Choose a background picture', filters: pictures })
-    if (!path) return
-    slide.picture = path
-    changed()
   }
 
   async function addVerse(e: SubmitEvent) {
@@ -324,7 +329,7 @@
   async function remove() { if (await keeper.remove(named())) ondeleted() }
 
   if (!opened.id && kept.length) keeper.change() // a copy, or slides made from a text, are kept at once
-  const nameOf = (p: Part) => (p.type === 'text' ? p.text.trim().split('\n')[0] || 'Empty text' : p.type === 'picture' ? 'Picture' : p.type === 'graphic' ? p.name : p.round ? 'Circle' : 'Rectangle')
+  const nameOf = (p: Part) => (p.type === 'text' ? p.text.trim().split('\n')[0] || 'Empty text' : p.type === 'picture' ? 'Picture' : p.type === 'graphic' ? p.name : p.round ? 'Circle' : p.fade ? 'Fade' : 'Rectangle')
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions (only Ctrl+Z and Ctrl+Y) -->
@@ -345,7 +350,7 @@
       <button onclick={() => add(newShape({ x: 35, y: 18, w: 30, h: 20 }))}><Icon name="black" />Rectangle</button>
       <button onclick={() => add(newShape({ x: 40, y: 18, w: 20, h: 20 }, { round: true }))}><Icon name="circle" />Circle</button>
       <button onclick={() => add(newShape({ x: 25, y: HEIGHT / 2, w: 50, h: 0.5 }, { color: ink }))}><Icon name="line" />Line</button>
-      <button onclick={addPicture}><Icon name="media" />Picture</button>
+      <button onclick={(e) => choosePicture(e, 'new')}><Icon name="media" />Picture</button>
       <button popovertarget="graphics"><Icon name="star" />Graphics</button>
       <button popovertarget="design-verse"><Icon name="scripture" />Verse</button>
     </div>
@@ -356,7 +361,7 @@
         <h3>{group}</h3>
         {#each TEMPLATES.filter((t) => t.group === group) as { name, make }}
           <button class="mini" onclick={() => { insert(make()); layouts.hidePopover() }}>
-            <Screen slide={designSlide(make())} /><span class="strip">{name}</span>
+            <Screen small slide={designSlide(make())} /><span class="strip">{name}</span>
           </button>
         {/each}
       {/each}
@@ -378,6 +383,9 @@
       {/each}
     {/if}
   </div>
+  <div id="pictures" class="popover pictures" aria-label="Pictures" popover bind:this={pictures} ontoggle={(e) => (choosing = e.newState === 'open' ? 'pictures' : '')}>
+    {#if choosing === 'pictures'}<Photos onpick={usePicture} />{/if}
+  </div>
   <form id="design-verse" class="popover" popover bind:this={versePop} onsubmit={addVerse}>
     <label>Verse
       <!-- svelte-ignore a11y_autofocus -->
@@ -392,7 +400,7 @@
       <ol class="tiles" aria-label="Slides">
         {#each slides as s, i (s)}
           <li draggable="true" ondragstart={() => (dragFrom = i)} ondragover={(e) => e.preventDefault()} ondrop={() => moveSlide(dragFrom, i)}>
-            <button class="mini" class:here={i === at} aria-current={i === at} aria-label="Slide {i + 1}" onclick={() => goTo(i)}><Screen slide={designSlide(s)} /><span class="strip num">{i + 1}</span></button>
+            <button class="mini" class:here={i === at} aria-current={i === at} aria-label="Slide {i + 1}" onclick={() => goTo(i)}><Screen small slide={designSlide(s)} /><span class="strip num">{i + 1}</span></button>
           </li>
         {/each}
       </ol>
@@ -444,11 +452,13 @@
           <h3>{part.round ? 'Circle' : 'Rectangle'}</h3>
           <label>Colour <input type="color" bind:value={part.color} /></label>
           {#if !part.round}<label>Round corners <input type="range" min="0" max="10" step="0.1" bind:value={part.corner} /></label>{/if}
+          <label>Fades out <select value={part.fade ?? ''} onchange={(e) => (part.fade = (e.currentTarget.value || undefined) as typeof part.fade)}><option value="">No</option><option value="right">To the right</option><option value="left">To the left</option><option value="top">To the top</option><option value="bottom">To the bottom</option></select></label>
         {:else if part.type === 'graphic'}
           <h3>{part.name}</h3>
           {#each part.colors as _, i}<label>{part.colors.length > 1 ? `Colour ${i + 1}` : 'Colour'} <input type="color" bind:value={part.colors[i]} /></label>{/each}
         {:else}
           <h3>Picture</h3>
+          <div class="buttons"><button type="button" onclick={(e) => choosePicture(e, 'part')}>Change picture</button></div>
           <label class="check"><input type="checkbox" bind:checked={part.fill} />Fill the frame</label>
           <label>Round corners <input type="range" min="0" max="10" step="0.1" bind:value={part.corner} /></label>
         {/if}
@@ -472,7 +482,7 @@
         <label>Colour <input type="color" bind:value={slide.background} /></label>
         <div class="field">Picture
           <span class="buttons">
-            <button type="button" onclick={backdrop}>{slide.picture ? 'Change' : 'Choose'}</button>
+            <button type="button" onclick={(e) => choosePicture(e, 'background')}>{slide.picture ? 'Change' : 'Choose'}</button>
             {#if slide.picture}<button type="button" onclick={() => { slide.picture = null; changed() }}>Remove</button>{/if}
           </span>
         </div>

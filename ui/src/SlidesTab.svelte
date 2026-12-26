@@ -37,14 +37,14 @@
     <li class="design-tile">
       <button class="mini" class:here={song.id === picked} disabled={!item.slides.length} title="Click to preview, double-click to go live"
               onclick={() => { picked = song.id; onshow(item, 0) }} ondblclick={() => onlive(item, 0)}>
-        <Screen slide={item.slides[0] ?? null} />
+        <Screen small slide={item.slides[0] ?? null} />
         <span class="strip"><span class="grow">{item.title}</span><span class="muted">{item.slides.length}</span></span>
       </button>
       <button class="open" aria-pressed={song.id === editing} onclick={() => onedit(song)} aria-label="Edit {item.title}" title="Edit"><Icon name="edit" size={16} /></button>
     </li>
   {:else}
     {#if query}<li class="empty">No slides match.</li>
-    {:else}<li><div class="mini"><Screen slide={example} /></div></li>
+    {:else}<li><div class="mini"><Screen small slide={example} /></div></li>
       <li class="empty">Make slides like this one here, with your own words, colours and pictures. Press New slides to start.</li>{/if}
   {/each}
 </ul>

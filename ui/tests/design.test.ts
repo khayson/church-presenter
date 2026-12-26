@@ -1,7 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { arrow, designFrom, designItem, handles, HEIGHT, lineUp, newShape, newText, pack, resize, snap, turnTo, unpack } from '../src/design.ts'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { GRAPHICS } from '../src/graphics.ts'
+import { PHOTOS, photoUrl } from '../src/photos.ts'
 import { TEMPLATES } from '../src/templates.ts'
 import { fit, parseSchedule, scheduleText } from '../src/types.ts'
 
@@ -23,6 +25,16 @@ test('ready-made slides keep their words on the slide and only use graphics ther
     if (p.type === 'graphic') assert.equal(p.colors.length, GRAPHICS[p.name].colors.length, name)
   }
   assert.equal(new Set(TEMPLATES.map((t) => t.name)).size, TEMPLATES.length)
+})
+
+test('every photo is there, with a small copy and its credit', () => {
+  const folder = new URL('../public/', import.meta.url), credits = readFileSync(new URL('photos/CREDITS.txt', folder), 'utf8')
+  for (const name of PHOTOS) {
+    for (const small of [false, true]) assert.ok(existsSync(new URL('.' + photoUrl(`photo:${name}`, small), folder)), name)
+    assert.ok(credits.includes(`\n${name}.jpg: `), name)
+  }
+  assert.equal(readdirSync(new URL('photos/small/', folder)).length, PHOTOS.length)
+  assert.equal(photoUrl('C:\\church\\choir.jpg'), null)
 })
 
 test('graphics have no ids and no broken numbers', () => {

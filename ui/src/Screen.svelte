@@ -1,14 +1,15 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import { convertFileSrc } from '@tauri-apps/api/core'
+  import { photoUrl } from './photos'
   import Drawing from './Drawing.svelte'
   import { fit, isVideo, type Slide, type Theme } from './types'
 
   // One renderer for the projector, the Live monitor and every slide miniature, so they all look exactly like the real screen.
   // video: 'sound' on the projector, 'muted' in the operator's Live monitor, 'still' (one frame) everywhere else.
-  let { slide, theme = null, video = 'still', black = false, logo = null, alert = null, paused = false, restarts = 0 }: {
+  let { slide, theme = null, video = 'still', black = false, logo = null, alert = null, paused = false, restarts = 0, small = false }: {
     slide: Slide | null; theme?: Theme | null; video?: 'sound' | 'muted' | 'still'
-    black?: boolean; logo?: string | null; alert?: string | null; paused?: boolean; restarts?: number
+    black?: boolean; logo?: string | null; alert?: string | null; paused?: boolean; restarts?: number; small?: boolean // small: a miniature, for which the small copy of a photo is enough
   } = $props()
 
   let player: HTMLVideoElement | undefined = $state()
@@ -37,7 +38,7 @@
   {:else if logo}
     <img class="media" src={convertFileSrc(logo)} alt="" />
   {:else if design}
-    <Drawing {design} />
+    <Drawing {design} {small} />
   {:else if slide}
     {#if slide.media && isVideo(slide.media)}
       <!-- #t=0.1 makes a still show a real frame instead of a black one. -->
@@ -47,7 +48,7 @@
     {:else if slide.media}
       <img class="media" src={convertFileSrc(slide.media)} alt="" />
     {:else if themed?.picture}
-      <img class="media backdrop" src={convertFileSrc(themed.picture)} alt="" />
+      <img class="media backdrop" src={photoUrl(themed.picture, small) ?? convertFileSrc(themed.picture)} alt="" />
       <div class="media" style:background-color={themed.background} style:opacity={themed.dim}></div>
     {/if}
     {#if slide.text}

@@ -326,7 +326,11 @@ input[type='color'] { width: 64px; height: 36px; padding: 2px; background: var(-
 .layouts .art { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: 10px; }
 .layouts .signs { grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); }
 svg.part * { pointer-events: none; } /* a click counts for the whole drawing */
-#layouts, #graphics, #design-verse { position-area: bottom span-right; }
+.pictures:popover-open { width: min(54rem, 92vw); max-height: min(40rem, 78vh); overflow-y: auto; }
+.photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 10px; }
+.photos img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+#theme-photos { position-area: left span-top; }
+#layouts, #graphics, #pictures, #design-verse { position-area: bottom span-right; }
 .design-tile { position: relative; }
 .design-tile .open { position: absolute; top: 6px; right: 6px; min-height: 32px; padding: 0 9px; }
 .design-tile .open[aria-pressed='true'] { outline: 2px solid #8d887e; }

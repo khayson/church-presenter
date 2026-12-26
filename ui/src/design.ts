@@ -10,7 +10,7 @@ export type TextPart = Common & {
   type: 'text'; text: string; font: string; size: number; weight: number; color: string
   align: 'left' | 'center' | 'right'; place: 'top' | 'center' | 'bottom'; shadow: boolean
 }
-export type ShapePart = Common & { type: 'shape'; round: boolean; color: string; corner: number } // round = circle or oval
+export type ShapePart = Common & { type: 'shape'; round: boolean; color: string; corner: number; fade?: 'left' | 'right' | 'top' | 'bottom' } // round = circle or oval; fade = gone by that side
 export type PicturePart = Common & { type: 'picture'; path: string; fill: boolean; corner: number } // fill = cut off what sticks out
 export type GraphicPart = Common & { type: 'graphic'; name: string; colors: string[] }
 export type Part = TextPart | ShapePart | PicturePart | GraphicPart

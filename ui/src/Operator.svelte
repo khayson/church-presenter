@@ -390,7 +390,7 @@
             <ol class="tiles" aria-label="Slides of what is live">
               {#each live.slides as s, i}
                 <li><button class="mini" class:active={i === liveAt} aria-current={i === liveAt} {@attach follow(i === liveAt)} onclick={() => (liveAt = i)}>
-                  <Screen slide={s} theme={liveTheme} />
+                  <Screen small slide={s} theme={liveTheme} />
                   <span class="strip"><span class="grow">{s.label || s.caption || fileName(s.media ?? '')}</span></span>
                 </button></li>
               {/each}
