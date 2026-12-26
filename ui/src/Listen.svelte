@@ -6,8 +6,10 @@
   import { load, save } from './store'
   import { scriptureItem, type Item, type Verse } from './types'
 
-  // onheard projects by itself, in automatic mode; the others are the operator's clicks.
-  let { onshow, onlive, onheard, onsaved }: {
+  // onheard projects by itself, in automatic mode; onsure is a verse that was clearly named while the operator decides;
+  // the others are the operator's clicks. isLive and isNext say whether an item is up, or comes next.
+  let { isLive, isNext, onshow, onlive, onheard, onsure, onsaved }: {
+    isLive: (item: Item) => boolean; isNext: (item: Item) => boolean; onsure: (item: Item) => void
     onshow: (item: Item, at: number) => void; onlive: (item: Item, at: number) => void
     onheard: (item: Item, quoted: boolean) => void; onsaved: () => void
   } = $props()
@@ -18,11 +20,9 @@
   let error = $state('')
   let behind = $state(false)
   let level = $state(0)
-  let lines: string[] = $state.raw([])
+  let lines: { text: string; heard: Passage[] }[] = $state.raw([]) // each verse where it was said
   let saying = $state('') // the phrase being spoken now; its words can still change
   let sayingHeard: Passage[] = $state.raw([])
-  let heard: Passage[] = $state.raw([]) // from finished phrases, newest first
-  const shown = $derived(newestFirst(sayingHeard, heard))
   let automatic: boolean = $state(load('automatic', false))
   $effect(() => save('automatic', automatic))
   let auto = new Auto()
@@ -37,11 +37,6 @@
   let run = 0 // goes up with every start and stop, so a start that was cancelled halfway notices
   let queue = Promise.resolve()
   let stopped: Promise<unknown> = Promise.resolve() // the engine must be gone before it is started again
-
-  function newestFirst(more: Passage[], old: Passage[]) {
-    const all = [...more.toReversed(), ...old]
-    return all.filter((p, i) => all.findIndex((q) => q.title === p.title) === i).slice(0, 50) // each once
-  }
 
   let sinceLook = 0 // blocks since the engine last looked at the unfinished phrase
   function listen(block: Float32Array) {
@@ -77,6 +72,7 @@
     })
     const next = auto.next(passages, finished)
     if (next && automatic) onheard(next.item, next.quoted)
+    else if (next && !next.quoted) onsure(next.item)
     if (!finished) {
       saying = text
       sayingHeard = passages
@@ -86,8 +82,7 @@
     sayingHeard = []
     if (!text) return
     place = found.place
-    lines = [...lines, text].slice(-300)
-    heard = newestFirst(passages, heard)
+    lines = [...lines, { text, heard: passages }].slice(-300)
     await keep(text, passages)
   }
 
@@ -128,11 +123,10 @@
     status = 'off'
     level = 0
     if (saying) { // stopped in the middle of a phrase
-      lines = [...lines, saying].slice(-300)
+      lines = [...lines, { text: saying, heard: sayingHeard }].slice(-300)
       keep(saying, sayingHeard)
     }
     saying = ''
-    heard = newestFirst(sayingHeard, heard)
     sayingHeard = []
     if (why) error = why
   }
@@ -153,57 +147,41 @@
   }
 </script>
 
-<div class="listen">
-  <section class="panel" aria-labelledby="said-h">
-    <header class="head"><h2 id="said-h">Transcript</h2>
-      <span class="muted" role="status">{status === 'on' ? 'Listening' : status === 'starting' ? 'Getting ready…' : ''}</span></header>
-    <div class="scroll said">
-      {#if error}<p class="error" role="alert">{error}</p>{/if}
-      {#if behind}<p class="error" role="alert">This computer can't keep up, so some words were skipped.</p>{/if}
-      {#each lines as line}<p {@attach newest(line)}>{line}</p>{/each}
-      {#if saying}<p {@attach newest(saying)}>{saying.replace(/[.,…]+$/, '')}…</p>{/if}
-      {#if !lines.length && !saying && !error}
-        <p class="muted">{status === 'on' ? 'Words appear here as they are spoken.' : 'Press Start to follow the sermon in English. The sound stays on this computer; the words are kept under Sermons.'}</p>
-      {/if}
-    </div>
-    <footer class="mic">
-      {#if status === 'off'}
-        <button class="primary" onclick={start}><Icon name="mic" />Start</button>
-      {:else}
-        <button onclick={() => stop()}>Stop</button>
-      {/if}
-      <meter min="0" max="0.3" value={level} aria-label="Microphone level"></meter>
-      {#if microphones.length > 1}
-        <select value={microphones.some((m) => m.deviceId === microphone) ? microphone : microphones[0].deviceId} aria-label="Microphone"
-                disabled={status === 'starting'} onchange={(e) => change(e.currentTarget.value)}>
-          {#each microphones as m}<option value={m.deviceId}>{m.label}</option>{/each}
-        </select>
-      {/if}
-    </footer>
-  </section>
+{#snippet verse(h: Passage)}
+  <button class="heard" class:next={isNext(h.item)} class:onair={isLive(h.item)} onclick={() => onshow(h.item, 0)} ondblclick={() => onlive(h.item, 0)}
+          title="Click to make it next, double-click to put it up">
+    <span class="top"><strong>{h.title}</strong>{#if isLive(h.item)}<em>Live</em>{:else if isNext(h.item)}<em class="soon">Next</em>{:else}<span class="muted">Make next</span>{/if}</span>
+    <span class="words">{(h.quoted ? 'Quoted: ' : '') + h.item.slides[0].text}</span>
+  </button>
+{/snippet}
 
-  <section class="panel" aria-labelledby="heard-h">
-    <header class="head"><h2 id="heard-h">Verses heard</h2>
-      <div class="languages" role="group" aria-label="Projecting verses">
-        <button aria-pressed={!automatic} onclick={() => (automatic = false)} title="Nothing goes on the screen until you choose it">Manual</button>
-        <button aria-pressed={automatic} onclick={() => (automatic = true)} title="Verses go on the screen as soon as they are heard">Auto</button>
-      </div></header>
-    <div class="scroll">
-      {#if shown.length}
-        <ul class="rows">
-          {#each shown as h (h.title)}
-            <li class="found">
-              <button onclick={() => onshow(h.item, 0)} ondblclick={() => onlive(h.item, 0)} title="Click to preview, double-click to go live">
-                <strong>{h.title}{#if h.quoted}<em>quoted</em>{/if}</strong>
-                <span>{h.item.slides[0].text}</span>
-              </button>
-              <button class="now" onclick={() => onlive(h.item, 0)} aria-label="Go live with {h.title}" title="Go live"><Icon name="play" size={16} /></button>
-            </li>
-          {/each}
-        </ul>
-      {:else}
-        <p class="empty">Verses the preacher mentions or quotes appear here. {automatic ? 'They go on the screen by themselves.' : 'You choose what goes on the screen.'}</p>
-      {/if}
+<section class="listening" aria-labelledby="said-h">
+  <header><h2 id="said-h">Listening</h2><span class="muted" role="status">{status === 'on' ? 'On' : status === 'starting' ? 'Getting ready…' : 'Off'}</span>
+    <meter min="0" max="0.3" value={level} aria-label="Microphone level"></meter></header>
+  <div class="scroll said">
+    {#if error}<p class="error" role="alert">{error}</p>{/if}
+    {#if behind}<p class="error" role="alert">This computer can't keep up, so some words were skipped.</p>{/if}
+    {#each lines as line}<p {@attach newest(line.text)}>{line.text}</p>{#each line.heard as h}{@render verse(h)}{/each}{/each}
+    {#if saying}<p {@attach newest(saying)}>{saying.replace(/[.,…]+$/, '')}…</p>{#each sayingHeard as h}{@render verse(h)}{/each}{/if}
+    {#if !lines.length && !saying && !error}
+      <p class="muted">{status === 'on' ? 'Words appear here as they are spoken.' : 'Press Start when the sermon begins. The words appear here, and every verse the preacher names is found for you.'}</p>
+    {/if}
+  </div>
+  <footer>
+    {#if status === 'off'}
+      <button class="primary" onclick={start}><Icon name="mic" />Start</button>
+    {:else}
+      <button onclick={() => stop()}>Stop</button>
+    {/if}
+    <div class="languages" role="group" aria-label="Verses that are heard">
+      <button aria-pressed={!automatic} onclick={() => (automatic = false)} title="A verse that is heard waits in Next until you send it">You send</button>
+      <button aria-pressed={automatic} onclick={() => (automatic = true)} title="Verses go on the screen as soon as they are heard">Auto</button>
     </div>
-  </section>
-</div>
+    {#if microphones.length > 1}
+      <select value={microphones.some((m) => m.deviceId === microphone) ? microphone : microphones[0].deviceId} aria-label="Microphone"
+              disabled={status === 'starting'} onchange={(e) => change(e.currentTarget.value)}>
+        {#each microphones as m}<option value={m.deviceId}>{m.label}</option>{/each}
+      </select>
+    {/if}
+  </footer>
+</section>

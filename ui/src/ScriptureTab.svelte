@@ -5,9 +5,9 @@
   import { ref, scriptureItem, type Item, type Verse } from './types'
 
   // onshow: put an item in Preview at a slide; onlive: send it straight to Live.
-  // liveVerse: the verse on the projector, so the list can mark it.
-  let { onshow, onlive, liveVerse }: {
-    onshow: (item: Item, at: number) => void; onlive: (item: Item, at: number) => void; liveVerse: Verse | null
+  // liveVerse and nextVerse: the one on the projector and the one that comes next, so the list can mark them. used: passages shown before.
+  let { onshow, onlive, liveVerse, nextVerse = null, used = [] }: {
+    onshow: (item: Item, at: number) => void; onlive: (item: Item, at: number) => void; liveVerse: Verse | null; nextVerse?: Verse | null; used?: Item[]
   } = $props()
 
   type Bible = { id: string; title: string; credit: string; language: number }
@@ -132,7 +132,17 @@
     search(false)
   }
 
-  const isLive = (v: Verse) => !!liveVerse && v.bible === liveVerse.bible && ref(v) === ref(liveVerse)
+  // The preacher named this verse: its chapter opens, unless the operator is typing here.
+  export function openAt(v: Verse) {
+    if (document.activeElement === field) return
+    query = `${v.book_name} ${v.chapter}:${v.verse}`
+    search(true)
+  }
+  let field: HTMLInputElement
+
+  const isIt = (v: Verse, it: Verse | null) => !!it && v.bible === it.bible && ref(v) === ref(it)
+  const isLive = (v: Verse) => isIt(v, liveVerse)
+  const isNext = (v: Verse) => !isLive(v) && isIt(v, nextVerse)
   const oneChapter = $derived(passage && verses.every((v) => v.chapter === verses[0].chapter))
 
   // The chapter before or after the one in the list, on into the neighbouring book. Preview stays as it is.
@@ -164,7 +174,7 @@
 
 <form class="searchbar" onsubmit={(e) => { e.preventDefault(); search(false) }}>
   <!-- svelte-ignore a11y_autofocus -->
-  <input bind:value={query} oninput={typed} placeholder="Type a reference like John 3:16 or Yohane 3:16, or any words" aria-label="Search the Bible" autofocus />
+  <input bind:this={field} bind:value={query} oninput={typed} placeholder="Type a reference like John 3:16 or Yohane 3:16, or any words" aria-label="Search the Bible" autofocus />
   {#if passageBook && passageBook[2] > 1}<button type="button" onclick={() => browse(passageBook)}>{nameOf(passageBook)} chapters</button>{/if}
   {#if result || book}<button type="button" onclick={() => browse(null)}>All books</button>{/if}
   <select aria-label="Bible" title={current?.credit || current?.title} value={bible} onchange={(e) => chooseBible(e.currentTarget.value)}>
@@ -203,9 +213,9 @@
   <ul class="rows fill" aria-label="Bible results">
     {#each verses as v, i}
       <li>
-        <button class="verse" class:onnow={isLive(v)} class:active={isLive(v)} class:picked={i === (picked < 0 ? sought : picked)} aria-label="{ref(v)} {v.text}"
+        <button class="verse" class:onnow={isLive(v)} class:active={isLive(v)} class:next={isNext(v)} class:picked={i === (picked < 0 ? sought : picked)} aria-label="{ref(v)} {v.text}"
                 {@attach scrollTo(i === sought)} onclick={() => pick(i)} ondblclick={() => onlive(...itemAt(i))}>
-          <strong class="num">{oneChapter ? v.verse : ref(v)}</strong><span>{v.text}</span>{#if isLive(v)}<em>Live</em>{/if}
+          <strong class="num">{oneChapter ? v.verse : ref(v)}</strong><span>{v.text}</span>{#if isLive(v)}<em>Live</em>{:else if isNext(v)}<em class="soon">Next</em>{/if}
         </button>
       </li>
     {:else}
@@ -233,4 +243,7 @@
     {/each}
     {#if current?.credit}<p class="credit muted">{current.credit}</p>{/if}
   </div>
+{/if}
+{#if used.length}
+  <div class="used"><span class="muted">Used today</span>{#each used as item (item.title)}<button onclick={() => onshow(item, 0)}>{item.title}</button>{/each}</div>
 {/if}

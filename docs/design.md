@@ -15,8 +15,19 @@
 - Pop-up dialogs at start-up and on close.
 
 ## The arrangement
-The panels follow the flow of Pewbeam's operator screen, which the church asked for: library tabs and projector controls along the top; live display above, library and preview below; output and schedule on the right. The code, colours, icons and names are our own, and stay that way: don't copy their branding, artwork or Bible text.
-The transcript and the verses heard in it sit to the left of the live display (Listen hides them). In a narrow window they stack, and Start/Stop moves up beside the title. The words being spoken show at once and may still change; the finished phrase replaces them. A verse that was heard is only a suggestion, so it is not red: click to preview, double-click or play to go live. Manual/Auto is the operator's choice: in Auto a verse goes live once it is sure (heard the same way twice, or in a finished phrase), a chapter alone waits for its verse, a quotation never replaces a song or a picture, and nothing interrupts a video. "quoted" marks one recognised by its words instead of its reference.
+Two screens, because preparing and projecting at once was crowded: seven sections and thirty buttons, with the same verse in four of them. The church asked for everything needed in a service to stay in view, but calm, and for something that is not like other church software. So sections were joined, not hidden.
+
+**Service** (rules in service.ts):
+- **The brush stroke is the service.** The order of service runs along the stroke of the logo (ServiceLine.svelte): white behind, red where it is, grey ahead.
+- **Red is what the church sees, amber is what comes next.** Whatever is clicked, anywhere, becomes Next; Space, Send Next or a double-click sends it. So a wrong click never reaches the projector. When nothing was chosen, Next is the slide after this one, then the next item of the service; after a verse that is not in the service, the next verse of the Bible; after a video or song put in between, the item it interrupted goes on.
+- **Listening** on the left: the words as they are spoken, and every verse on the spot where it was named. "You send": a verse that is clearly named waits in Next and its chapter opens, but only while the Bible is open and never over something the operator chose. "Auto": it goes up by itself.
+- **Live and Next** in the middle on black, with the slides of the item under them. With the Bible open they become a list of the points, which needs less room.
+- **Bible or Find anything** on the right. The Bible opens by itself for a sermon or a passage, and with Ctrl+B at any time: the whole chapter in large text, the next verse one click away, Used today at the bottom. Find anything (Find.svelte) searches the Bible, songs, texts, slides and media together; the plus adds to the service.
+- Logo, message, screens and themes are under More.
+
+**Prepare** has the library tabs, Preview, the output and the order of service. Nothing looked at there becomes Next, and no key starts anything there. An editor opened from Service shows Prepare around it and goes back when it is closed.
+
+In Auto a verse goes live once it is sure (heard the same way twice, or in a finished phrase), a chapter alone waits for its verse, a quotation never replaces a song or a picture, and nothing interrupts a video.
 
 Songs and texts are written in one editor (Editor.svelte), which takes the schedule's place and widens the right side. It never covers the desk: while a song is being written the operator can still find a verse (Ctrl+B goes to the Bible search from anywhere), use the verses heard, and press Next slide, Black and Clear. No other key pressed in the editor reaches the projector, Esc included. It saves as you type, so there is no Save button and nothing to answer before leaving; "Undo all" puts back what was there when it was opened. The slides are drawn beside the words. Preview and the schedule follow what is written; what is live never does. A song or text can have its own theme.
 
@@ -32,7 +43,6 @@ A slide design can also be put on words that stay ordinary words: Design in Prev
 
 The words of a song, text or own slides are changed with Edit in Preview, in their own editor. A transcript is edited a paragraph at a time, and the selected part, or all of it, can be made into slides.
 
-Things used every minute (tabs, Black, Clear) are large. Tools used now and then (Logo, Alert, Screens, Themes) are smaller, with the name under the icon.
 Themes open over the whole window, with the slide large in the middle. While they are open, no key reaches the projector.
 A verse can be shown in two languages, one under the other, both at the same size and the second a little dimmer. The operator picks the second Bible once, beside the first; search, the verses heard, Next slide and the schedule all follow. A verse the second Bible doesn't have stays alone.
 Asking for one verse lists its whole chapter with that verse picked, so the next verse the preacher reads is one click away.
@@ -40,7 +50,7 @@ Asking for one verse lists its whole chapter with that verse picked, so the next
 ## Our rules: Celer
 The brand is Celer: black stage, white type, one brush stroke. The style guide is the church's own; the logo is in Wordmark.svelte and src-tauri/icons/icon.svg.
 - **Two colours, one meaning each.** Red is only what is on the projector now: its row, its miniature, its number in the schedule, the frame of the output and the lamp. Amber is only what goes next: the row after the live one and the Next miniature. Neither is ever decoration, and the words LIVE and NEXT are there too. Everything else is white, grey or black; what is picked, pressed or the main button is white.
-- **Slides look like slides:** Preview and Output are true miniatures drawn by the projector's own renderer (Screen.svelte). The live display is a list of the words, so the operator can read ahead and click any row; a button switches it to miniatures.
+- **Slides look like slides:** Preview and Output are true miniatures drawn by the projector's own renderer (Screen.svelte). 
 - **Near-black and flat,** so in a dark church the slides glow. Panels are divided by one-pixel lines, which are what you drag to resize. No shadows or gradients. The values are at the top of ui/src/app.css.
 - **One brush stroke per screen at most** (wordmark, opening, under a reference or a song). A drawn line with round ends, never a font.
 - **Type:** Inter on the desk, 14 px (the church found 13 too small). Section names are labels: Archivo 800, capitals, spaced. Titles of what is shown and the words on the projector are Archivo Black. Buttons and sentences are in sentence case. Every font must have ɛ ɔ Ɛ Ɔ: Archivo has not, so those four are made from its own shapes (scripts/build_twi_letters.py, fonts.css).
@@ -49,6 +59,6 @@ The brand is Celer: black stage, white type, one brush stroke. The style guide i
 - **Icons:** one outline set (Lucide paths), with a label or an accessible name. No emoji.
 - **Targets:** buttons are 36 px tall, 44 px along the top bar (32 px for the schedule file buttons, 30 px for the list/slides switch).
 - **Motion:** the wordmark is drawn when the app opens, over a desk that already works; the lamp changes in 120 ms; the projector fades. None of it when the system asks for reduced motion.
-- **Keys:** Space, right and down for the next slide, left and up back, B black, C clear, L logo, / search. Not while something is typed, and none of them reaches the projector from an editor or an open box. Esc first leaves the search, then clears.
-- **Safety:** nothing reaches Live without Go live, a schedule row's play button, a double-click or Ctrl+Enter. Editing a theme never changes what is already live.
+- **Keys:** Space, right and down send Next, left and up back, B black, C clear, L logo, / search. Not while something is typed, and none of them reaches the projector from an editor or an open box. Esc first leaves the search, then clears.
+- **Safety:** nothing reaches Live without Send Next (Space, Ctrl+Enter), Go live in Prepare, or a double-click. Editing a theme never changes what is already live.
 - **Content-agnostic:** every item is a list of slides; the library has one tab per kind of content.
