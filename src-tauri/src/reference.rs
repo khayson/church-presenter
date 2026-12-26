@@ -160,14 +160,20 @@ pub fn parse_loosely(input: &str) -> Option<Vec<Reference>> {
     if numbers == words.len() {
         return None;
     }
-    let name = normalize(&words[..numbers].join(" "));
+    let book = nearest_book(&words[..numbers].join(" "))?;
+    parse(&format!("{} {}", BOOKS[book as usize - 1], words[numbers..].join(" ")))
+}
+
+/// The book whose name is spelt nearly like this: "mathew", "pslams".
+pub fn nearest_book(name: &str) -> Option<u8> {
+    let name = normalize(name);
     let length = name.chars().count();
     let allowed = if length < 6 { 1 } else { 2 };
     // Also against the start of the name, for "pslam" and "corinth". Whole names win, because min_by_key takes the first of equals.
     let starts = |n: &str| n.chars().take(length).collect::<String>();
     let near = |n: &str| if length < 4 { distance(&name, n) } else { distance(&name, n).min(distance(&name, &starts(n))) };
     let (book, _) = NAMES.iter().map(|(n, book)| (book, near(n))).filter(|(_, d)| *d <= allowed).min_by_key(|(_, d)| *d)?;
-    parse(&format!("{} {}", BOOKS[*book as usize - 1], words[numbers..].join(" ")))
+    Some(*book)
 }
 
 /// How many letters are wrong, missing, too many or have changed places.
@@ -339,6 +345,8 @@ mod tests {
         for s in ["love is patient", "god so loved", "shepherd", "table 5", "3:16", ""] {
             assert_eq!(parse_loosely(s), None, "{s}");
         }
+        assert_eq!(nearest_book("mathew"), Some(40));
+        assert_eq!(nearest_book("xylophone"), None);
         assert_eq!(parse("jhon 3:16"), None, "notes stay strict");
     }
 

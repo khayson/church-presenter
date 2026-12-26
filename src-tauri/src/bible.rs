@@ -106,7 +106,8 @@ impl Bible {
 
     /// Full-text search, best matches first. Every word must appear in the verse; the last may be half typed.
     /// Special letters are optional: "onyankopon" finds "Onyankopɔn".
-    pub fn search(&self, query: &str, limit: u32) -> rusqlite::Result<Vec<Verse>> {
+    /// near: the book that is open, whose verses come first among equals; 0 for none.
+    pub fn search(&self, query: &str, limit: u32, near: u8) -> rusqlite::Result<Vec<Verse>> {
         // Quote each word so FTS5 syntax characters typed by the operator can't break the query.
         let fts_query: Vec<String> = plain_letters(query).split_whitespace()
             .map(|w| format!("\"{}\"", w.replace('"', "\"\"")))
@@ -116,9 +117,9 @@ impl Bible {
         }
         let mut stmt = self.conn.prepare(&format!(
             "SELECT {COLUMNS} FROM verses_fts JOIN verses v ON v.rowid = verses_fts.rowid
-             WHERE verses_fts MATCH ?1 ORDER BY rank LIMIT ?2"
+             WHERE verses_fts MATCH ?1 ORDER BY (v.book = ?3) DESC, rank LIMIT ?2"
         ))?;
-        let rows = stmt.query_map((fts_query.join(" ") + "*", limit), |row| self.to_verse(row))?;
+        let rows = stmt.query_map((fts_query.join(" ") + "*", limit, near), |row| self.to_verse(row))?;
         let mut found = rows.collect::<rusqlite::Result<Vec<_>>>()?;
         // The words in this order first. Sorting keeps the best matches in front among equals.
         let asked = words(query);
@@ -127,7 +128,7 @@ impl Bible {
     }
 
     /// When search finds nothing: the verses with most of the words, also when some are misspelt or half remembered.
-    pub fn search_closest(&self, query: &str, limit: usize) -> rusqlite::Result<Vec<Verse>> {
+    pub fn search_closest(&self, query: &str, limit: usize, near: u8) -> rusqlite::Result<Vec<Verse>> {
         // Every word of this Bible, from its own index. The table is only a view on it, and temp because the file is read-only.
         self.conn.execute("CREATE VIRTUAL TABLE IF NOT EXISTS temp.vocabulary USING fts5vocab(main, verses_fts, row)", [])?;
         let known = self.conn.prepare("SELECT term FROM temp.vocabulary")?
@@ -168,7 +169,7 @@ impl Bible {
             return Ok(Vec::new());
         }
         counted.retain(|(n, _, _)| *n == best);
-        counted.sort_by_key(|(_, run, _)| std::cmp::Reverse(*run));
+        counted.sort_by_key(|(_, run, v)| std::cmp::Reverse((*run, v.book == near)));
         Ok(counted.into_iter().map(|(_, _, v)| v).take(limit).collect())
     }
 
@@ -281,10 +282,10 @@ mod tests {
     #[test]
     fn half_remembered_and_misspelt_words_are_found() {
         let b = test_bible();
-        assert!(b.search("god so love the wrold", 10).unwrap().is_empty());
-        assert_eq!(refs(&b.search_closest("god so love the wrold", 10).unwrap())[0], "John 3:16");
-        assert!(b.search_closest("xylophone quartz", 10).unwrap().is_empty());
-        assert!(b.search_closest("", 10).unwrap().is_empty());
+        assert!(b.search("god so love the wrold", 10, 0).unwrap().is_empty());
+        assert_eq!(refs(&b.search_closest("god so love the wrold", 10, 0).unwrap())[0], "John 3:16");
+        assert!(b.search_closest("xylophone quartz", 10, 0).unwrap().is_empty());
+        assert!(b.search_closest("", 10, 0).unwrap().is_empty());
     }
 
     #[test]
@@ -299,7 +300,7 @@ mod tests {
         ).unwrap();
         let b = Bible::new(conn, "asante_twi".to_string()).unwrap();
         for query in ["m'ahwefoo", "mʼahwɛfoɔ", "ahwef"] {
-            let found = b.search(query, 10).unwrap();
+            let found = b.search(query, 10, 0).unwrap();
             assert_eq!(refs(&found), ["Nnwom 23:1"], "{query}");
             assert_eq!((found[0].bible.as_str(), found[0].text.as_str()), ("asante_twi", "Awurade ne mʼahwɛfoɔ, hwee renhia me."));
         }
@@ -333,12 +334,15 @@ mod tests {
     #[test]
     fn full_text_search() {
         let b = test_bible();
-        assert_eq!(refs(&b.search("loved world", 10).unwrap()), ["John 3:16"]);
-        assert_eq!(refs(&b.search("god lov", 10).unwrap()), ["John 3:16"]); // half-typed last word
-        assert_eq!(b.search("world", 10).unwrap().len(), 2);
-        assert_eq!(b.search("world", 1).unwrap().len(), 1);
-        assert!(b.search("   ", 10).unwrap().is_empty());
+        assert_eq!(refs(&b.search("loved world", 10, 0).unwrap()), ["John 3:16"]);
+        assert_eq!(refs(&b.search("god lov", 10, 0).unwrap()), ["John 3:16"]); // half-typed last word
+        assert_eq!(b.search("world", 10, 0).unwrap().len(), 2);
+        assert_eq!(b.search("world", 1, 0).unwrap().len(), 1);
+        assert_eq!(refs(&b.search("of", 10, 0).unwrap()), ["1 Corinthians 13:1"]);
+        assert_eq!(b.search("th", 10, 46).unwrap()[0].book, 46, "the open book first");
+        assert_eq!(b.search("th", 10, 43).unwrap()[0].book, 43);
+        assert!(b.search("   ", 10, 0).unwrap().is_empty());
         // FTS5 syntax in user input must not error.
-        assert!(b.search("\"God AND (", 10).is_ok());
+        assert!(b.search("\"God AND (", 10, 0).is_ok());
     }
 }

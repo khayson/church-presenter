@@ -568,6 +568,8 @@ button.lamp { border: 0; } button.lamp:hover:not(:disabled) { background: var(--
 .parts .pick { flex: 1; min-width: 0; justify-content: flex-start; gap: 12px; padding: 0 8px; background: none; text-align: left; cursor: grab; }
 .part-row .pick { min-height: 46px; }
 .part-row strong { font-weight: 600; font-size: 15px; overflow: hidden; text-overflow: ellipsis; }
+.part-row .pick > .icon { flex-shrink: 0; margin: 0 -8px 0 -4px; color: #5c5c63; }
+.part-row .pick:hover > .icon { color: var(--text); }
 .parts .n { min-width: 26px; text-align: center; color: var(--muted); }
 .parts .onair .n { border-radius: 6px; background: var(--onair); color: #fff; font-weight: 600; }
 .parts ul { padding: 0 0 8px 38px; }
@@ -626,3 +628,23 @@ button.lamp { border: 0; } button.lamp:hover:not(:disabled) { background: var(--
 .topics button { min-height: 48px; gap: 12px; text-align: left; } .topics button > span { display: grid; } .topics strong { font-weight: 600; } .topics .muted { font-size: 13px; }
 .book #bible > .topics { grid-row: 3; } .book #bible > .row { grid-row: 3; }
 .start { align-content: start; } .start h3 { margin-top: 14px; } .start .buttons { padding-bottom: 8px; } .start .buttons button { width: auto; justify-content: center; border-radius: 18px; background: var(--row); }
+
+/* Dragging: the name goes along with the mouse, and a white line shows where it lands. */
+.dragging, .dragging * { cursor: grabbing !important; user-select: none; }
+.ghost { position: fixed; z-index: 20; margin: 12px; padding: 8px 14px; border-radius: 10px; background: #fff; color: #000; font-weight: 600; pointer-events: none; white-space: nowrap; }
+.held { opacity: .4; }
+.parts li { position: relative; }
+.parts .land::before, .parts .land-after::after { content: ''; position: absolute; left: 6px; right: 6px; height: 3px; border-radius: 2px; background: #fff; pointer-events: none; }
+.parts .land::before { top: -3px; } .parts .land-after::after { bottom: -3px; }
+.parts > .into { box-shadow: inset 0 0 0 2px #fff; }
+.here-line { position: absolute; z-index: 1; width: 4px; height: 44px; margin-left: -2px; border-radius: 2px; background: #fff; pointer-events: none; }
+.stop { cursor: grab; } .stop.more { cursor: pointer; }
+.chapters-of { padding: 4px 0 14px; }
+.chapters-of h3 { margin-bottom: 10px; }
+#bible .chapters-of h3 { font: 26px/1.2 'Archivo Black', sans-serif; letter-spacing: 0; text-transform: none; color: var(--text); }
+.book .chapters-of .chapters { grid-template-columns: repeat(auto-fill, minmax(3.6rem, 1fr)); gap: 6px; }
+.book .chapters-of .chapters button { min-height: 48px; font-size: 17px; justify-content: center; background: var(--row); }
+.book .chapters-of .chapters button:hover { background: var(--hover); }
+.book #bible > .chapters-of { grid-row: 3; max-height: 60cqh; overflow-y: auto; }
+.book #bible > .also { grid-row: 3; align-self: end; } .also { padding: 0; }
+.book #bible > .browse { grid-row: 4; }

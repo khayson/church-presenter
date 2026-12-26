@@ -531,16 +531,59 @@
     show(item, 0)
     work = 'item'
   }
-  // Dragging: a whole part, or one thing to a place in a part.
-  let dragged: { part: number } | { item: Item } | null = null
-  function drop(e: DragEvent, part: Part, at?: number) {
-    e.preventDefault()
-    e.stopPropagation()
-    if (!dragged) return
-    if ('item' in dragged) parts = put(parts, dragged.item, part.id, at)
-    else move(dragged.part, parts.indexOf(part))
-    dragged = null
+  // Dragging a part, or one thing in it, to another place. By the mouse itself: Windows keeps the browser's own dragging from the app.
+  let held = $state.raw<{ part: number } | { item: Item } | null>(null)
+  let ghost = $state.raw({ x: 0, y: 0, name: '' })
+  // Where it would land: before the part with this place, or in a part before the thing with this place.
+  let mark = $state.raw<{ before: number } | { into: number; at: number } | null>(null)
+  function landing(what: NonNullable<typeof held>, x: number, y: number): typeof mark {
+    const under = document.elementFromPoint(x, y) as HTMLElement | null
+    const row = under?.closest<HTMLElement>('[data-part]')
+    if (!row) return null
+    const past = (el: HTMLElement) => { const r = el.getBoundingClientRect(); return el.closest('.line') ? x > r.left + r.width / 2 : y > r.top + r.height / 2 }
+    const part = +row.dataset.part!
+    if ('part' in what) return { before: part + (past(row) ? 1 : 0) }
+    const item = under!.closest<HTMLElement>('[data-item]')
+    return { into: parts[part].id, at: item ? +item.dataset.item! + (past(item) ? 1 : 0) : parts[part].items.length }
   }
+  function grab(e: PointerEvent, what: NonNullable<typeof held>, name: string) {
+    if (e.button) return
+    const { clientX, clientY } = e
+    const moved = (m: PointerEvent) => {
+      if (!held && Math.hypot(m.clientX - clientX, m.clientY - clientY) < 6) return // a shaky click is not a drag
+      held = what
+      ghost = { x: m.clientX, y: m.clientY, name }
+      mark = landing(what, m.clientX, m.clientY)
+      // Near an end of a long list it scrolls on.
+      const list = document.querySelector('.parts:hover')
+      if (list) { const r = list.getBoundingClientRect(); list.scrollTop += m.clientY < r.top + 36 ? -10 : m.clientY > r.bottom - 36 ? 10 : 0 }
+    }
+    const stop = () => {
+      held = mark = null
+      window.removeEventListener('pointermove', moved)
+      window.removeEventListener('pointerup', let_go)
+      window.removeEventListener('pointercancel', stop)
+      window.removeEventListener('keydown', escape, true)
+    }
+    const let_go = () => {
+      const to = mark
+      if (held) {
+        // The click that ends a drag opens nothing.
+        const swallow = (c: Event) => { c.stopPropagation(); c.preventDefault() }
+        window.addEventListener('click', swallow, { capture: true, once: true })
+        setTimeout(() => window.removeEventListener('click', swallow, true))
+        if (to && 'before' in to && 'part' in what) move(what.part, to.before > what.part ? to.before - 1 : to.before)
+        if (to && 'into' in to && 'item' in what) parts = put(parts, what.item, to.into, to.at)
+      }
+      stop()
+    }
+    const escape = (k: KeyboardEvent) => { if (k.key === 'Escape' && held) { k.preventDefault(); k.stopPropagation(); stop() } }
+    window.addEventListener('pointermove', moved)
+    window.addEventListener('pointerup', let_go)
+    window.addEventListener('pointercancel', stop)
+    window.addEventListener('keydown', escape, true)
+  }
+  const beforePart = $derived(mark && 'before' in mark ? mark.before : -1)
   const kindIcon: Record<Item['kind'], IconName> = { scripture: 'scripture', song: 'song', text: 'text', design: 'slides', media: 'media', part: 'slides' }
   // Takes the chosen thing from an editor into Next, and goes to the service.
   function makeNext(item: Item, at: number) {
@@ -721,7 +764,7 @@
 
 {#if opening}<div class="splash" aria-hidden="true" onanimationend={(e) => { if (e.target === e.currentTarget) opening = false }}><Wordmark draw /></div>{/if}
 
-<main class="operator" style:--order="{layout.order}%" style:--library="{layout.library}%"
+<main class="operator" class:dragging={held} style:--order="{layout.order}%" style:--library="{layout.library}%"
       style:--spoken="{layout.spoken}%" style:--now="{side === 'bible' ? layout.nowBible : layout.now}%">
   <header class="topbar">
     <Wordmark small />
@@ -764,7 +807,7 @@
     {#if parts.length}
       <ServiceLine {parts} now={partAt} next={partNext} showing={!!live && same(live, stop?.item)}
                    onpick={(i) => { seen = parts[i].id; show(parts[i].items[0] ?? emptyOf(parts[i]), 0); side = needsBible(parts[i].items[0] ?? emptyOf(parts[i]), parts[i].name) ? 'bible' : 'find' }}
-                   onlive={(i) => goLive(parts[i].items[0] ?? emptyOf(parts[i]), 0)} onadd={() => { view = 'prepare'; from = 'prepare' }} />
+                   onlive={(i) => goLive(parts[i].items[0] ?? emptyOf(parts[i]), 0)} onadd={() => { view = 'prepare'; from = 'prepare' }} ongrab={(e, i) => grab(e, { part: i }, parts[i].name)} before={beforePart} />
     {:else}
       <div class="line none"><p class="muted">The service is empty. What you add in Prepare runs along here.</p><button onclick={() => { view = from = 'prepare' }}>Prepare the service</button></div>
     {/if}
@@ -874,18 +917,21 @@
       </div>
       <ol class="parts">
         {#each parts as part, i (part.id)}
-          <li class:open={part.id === into} class:onair={live && part.id === partNow} draggable="true" ondragstart={() => (dragged = { part: i })} ondragover={(e) => e.preventDefault()} ondrop={(e) => drop(e, part)}>
+          <li data-part={i} class:open={part.id === into} class:onair={live && part.id === partNow} class:held={held && 'part' in held && held.part === i}
+              class:land={beforePart === i} class:land-after={beforePart === parts.length && i === parts.length - 1} class:into={mark && 'into' in mark && mark.into === part.id}>
             <div class="part-row">
-              <button class="pick" aria-current={part.id === into && work === 'home' ? 'true' : undefined} onclick={() => openPart(part.id)} onkeydown={(e) => rowKey(e, i)} title="Click to see or fill it. Drag, or Alt+↑/↓, to move it">
-                <span class="num n">{i + 1}</span><strong>{part.name}</strong>
+              <button class="pick" aria-current={part.id === into && work === 'home' ? 'true' : undefined} onclick={() => openPart(part.id)} onkeydown={(e) => rowKey(e, i)}
+                      onpointerdown={(e) => grab(e, { part: i }, part.name)} title="Click to see or fill it. Drag, or Alt+↑/↓, to move it">
+                <Icon name="move" size={18} /><span class="num n">{i + 1}</span><strong>{part.name}</strong>
               </button>
               <button class="remove" onclick={() => openPart(part.id)} aria-label="Add to {part.name}" title="Add to {part.name}"><Icon name="plus" size={18} /></button>
             </div>
             {#if part.items.length}
               <ul>
                 {#each part.items as item, k (item)}
-                  <li draggable="true" ondragstart={(e) => { e.stopPropagation(); dragged = { item } }} ondrop={(e) => drop(e, part, k)}>
-                    <button class="pick" aria-current={work === 'item' && item === preview ? 'true' : undefined} onclick={() => openItem(item, part)} onkeydown={(e) => itemKey(e, part, k)}><Icon name={kindIcon[item.kind]} size={17} /><span class="grow">{item.title}</span></button>
+                  {@const lands = mark && 'into' in mark && mark.into === part.id ? mark.at : -1}
+                  <li data-item={k} class:held={held && 'item' in held && held.item === item} class:land={lands === k} class:land-after={lands === part.items.length && k === part.items.length - 1}>
+                    <button class="pick" aria-current={work === 'item' && item === preview ? 'true' : undefined} onclick={() => openItem(item, part)} onkeydown={(e) => itemKey(e, part, k)} onpointerdown={(e) => grab(e, { item }, item.title)}><Icon name={kindIcon[item.kind]} size={17} /><span class="grow">{item.title}</span></button>
                     <button class="remove" onclick={() => takeOut(item)} aria-label="Take {item.title} out" title="Take it out"><Icon name="x" size={16} /></button>
                   </li>
                 {/each}
@@ -1027,6 +1073,7 @@
     </div>
   </div>
 
+  {#if held}<div class="ghost" style:left="{ghost.x}px" style:top="{ghost.y}px">{ghost.name}</div>{/if}
   <Designs bind:this={designs} />
 
   <!-- The whole window, so the slide being designed is large. What is live keeps its own copy of its theme. -->

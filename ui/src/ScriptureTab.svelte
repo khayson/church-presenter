@@ -1,5 +1,7 @@
 <script lang="ts">
   import { invoke } from '@tauri-apps/api/core'
+  import { tick } from 'svelte'
+  import { inContext, type Where } from './context'
   import Icon from './Icon.svelte'
   import { load, save } from './store'
   import { ref, scriptureItem, type Item, type Verse } from './types'
@@ -82,13 +84,21 @@
   let latest = 0 // the newest search; answers to older ones are thrown away
   let timer: ReturnType<typeof setTimeout>
 
-  const ask = (q: string) => invoke<Result>('search', { bible, second: second || null, query: q })
+  // Where the Bible is open: the book that was chosen or the chapter in the list, or else what the church sees.
+  let open_ = $state.raw<{ book: Book; chapter: number | null; last: number } | null>(null)
+  const at = $derived.by(() => {
+    const v = liveVerse ?? nextVerse, b = v && books.find(([n]) => n === v.book)
+    return open_ ?? (b ? { book: b, chapter: v.chapter, last: 176 } : null)
+  })
+  const where = $derived<Where | null>(at && { name: nameOf(at.book), chapter: at.chapter, chapters: at.book[2], last: at.last })
+
+  const ask = (q: string) => invoke<Result>('search', { bible, second: second || null, query: q, near: at?.book[0] ?? null })
 
   // While typing, only the list changes. Enter also puts the first verse in Preview.
   async function search(typing: boolean) {
     clearTimeout(timer)
-    const q = query.trim()
-    if (!q) return browse(null)
+    const q = inContext(query.trim(), where)
+    if (!q) return browse(open_?.book ?? null)
     const mine = ++latest
     try {
       // "John 3:" and "John 3:16-" are on their way to being references, so look up the part that is ready.
@@ -107,6 +117,10 @@
       result = r
       sought = at
       picked = -1
+      if (r.passage && r.verses.length) {
+        const v = r.verses[at < 0 ? 0 : at], b = books.find(([n]) => n === v.book)
+        if (b) open_ = { book: b, chapter: v.chapter, last: at >= 0 || r.verses[0].verse === 1 ? r.verses.at(-1)!.verse : 176 }
+      }
       if (!typing && r.verses.length) pick(Math.max(at, 0))
     } catch (e) {
       if (mine === latest) error = String(e)
@@ -118,10 +132,13 @@
   async function enter() {
     if (ready && onsend) return onsend()
     await search(true)
+    if (result && !passage && found.length) return openBook(found[0])
     // "love is patient" is no verse of this Bible, but everybody knows which one is meant.
     if (result && !passage && result.topics.length && (result.guessed || !verses.length)) return openTopic(result.topics[0])
     if (!verses.length) return
     pick(Math.max(sought, 0))
+    if (passage) query = sought >= 0 ? ref(verses[sought]) : passage.title.replace('–', '-') // "9" becomes Matthew 5:9
+    await tick()
     ready = true
     field.select()
   }
@@ -146,16 +163,21 @@
   }
 
   function fieldKey(e: KeyboardEvent) {
-    if (e.key !== ' ' || !ready || !onsend) return
+    // Space over the whole selected text can only mean: show it.
+    const all = !!query && field.selectionStart === 0 && field.selectionEnd === query.length
+    if (e.key !== ' ' || !onsend || !(ready || all)) return
     e.preventDefault()
     onsend()
   }
 
+  let wordsToo = $state(false) // the name of a book was typed, and the verses with that word are wanted as well
+  let lastTyped = 0
   function typed() {
-    ready = false
+    ready = wordsToo = false
+    lastTyped = Date.now()
     clearTimeout(timer)
     if (query.trim()) timer = setTimeout(() => search(true), 80)
-    else browse(null)
+    else browse(open_?.book ?? null)
   }
 
   function browse(to: Book | null) {
@@ -164,23 +186,29 @@
     query = error = ''
     result = null
     book = to
+    open_ = to && { book: to, chapter: null, last: 0 }
   }
 
-  function openBook(b: Book) {
-    if (b[2] === 1) openChapter(b, 1)
-    else browse(b)
+  // On to its chapters; the name stays in the search, so the chapter can be typed after it.
+  async function openBook(b: Book) {
+    if (b[2] === 1) return openChapter(b, 1)
+    browse(b)
+    query = `${nameOf(b)} `
+    shelf = b
+    await tick()
+    field.focus()
   }
 
   // Only opens it. A verse becomes next when it is clicked.
   function openChapter(b: Book, chapter: number) {
     query = `${nameOf(b)} ${chapter}`
     ready = false
-    search(true)
+    search(true).then(async () => { await tick(); field.focus(); field.select() }) // the next number typed is a verse of it
   }
 
   // The preacher named this verse: its chapter opens, unless the operator is typing here.
   export function openAt(v: Verse) {
-    if (document.activeElement === field) return
+    if (document.activeElement === field && Date.now() - lastTyped < 8000) return
     query = `${v.book_name} ${v.chapter}:${v.verse}`
     search(true)
   }
@@ -233,7 +261,7 @@
   <ol class="books">
     {#each t.books as b (b[0])}
       {@const open = wide && b[0] === shelf?.[0]}
-      <li class:open><button aria-expanded={wide ? open : undefined} onclick={() => (wide && b[2] > 1 ? (shelf = open ? null : b) : openBook(b))} {@attach scrollTo(open)}>{nameOf(b)}</button>
+      <li class:open><button aria-expanded={wide ? open : undefined} onclick={() => openBook(b)} {@attach scrollTo(open)}>{nameOf(b)}</button>
         {#if open}
           <ol class="chapters">{#each { length: b[2] }, i}
             <li><button class:picked={passageBook?.[0] === b[0] && verses[0]?.chapter === i + 1} aria-label="{nameOf(b)} chapter {i + 1}" onclick={() => openChapter(b, i + 1)}>{i + 1}</button></li>
@@ -241,6 +269,15 @@
         {/if}</li>
     {/each}
   </ol>
+{/snippet}
+
+{#snippet chaptersOf(b: Book)}
+  <div class="chapters-of">
+    <h3>{nameOf(b)}</h3>
+    <ol class="chapters">
+      {#each { length: b[2] }, i}<li><button aria-label="{nameOf(b)} chapter {i + 1}" onclick={() => openChapter(b, i + 1)}>{i + 1}</button></li>{/each}
+    </ol>
+  </div>
 {/snippet}
 
 {#if wide}
@@ -253,7 +290,7 @@
 {/if}
 <form class="searchbar" onsubmit={(e) => { e.preventDefault(); enter() }}>
   <!-- svelte-ignore a11y_autofocus -->
-  <input bind:this={field} bind:value={query} oninput={typed} onkeydown={fieldKey} placeholder={wide ? 'Type a verse: John 3:16, Yohane 3:16, or any words' : 'John 3:16, or any words'} aria-label="Search the Bible" autofocus />
+  <input bind:this={field} bind:value={query} oninput={typed} onkeydown={fieldKey} placeholder={at?.chapter ? `A verse of ${where!.name} ${at.chapter}, or anything else` : wide ? 'Type a verse: John 3:16, Yohane 3:16, or any words' : 'John 3:16, or any words'} aria-label="Search the Bible" autofocus />
   {#if !wide && passageBook && passageBook[2] > 1}<button type="button" onclick={() => browse(passageBook)}>{nameOf(passageBook)} chapters</button>{/if}
   {#if !wide && (result || book)}<button type="button" onclick={() => browse(null)}>All books</button>{/if}
   <select aria-label="Bible" title={current?.credit || current?.title} value={bible} onchange={(e) => chooseBible(e.currentTarget.value)}>
@@ -271,14 +308,18 @@
     </div>
   {/if}
 </form>
-{#if onsend}<p class="muted tip" role="status">{ready && nextVerse ? 'Press Enter again and the church sees it.' : result?.guessed && passage ? `Did you mean ${sought >= 0 ? ref(verses[sought]) : passage.title}?` : result?.guessed && verses.length ? 'No verse has exactly these words. These are the nearest.' : passage ? 'Click a verse, then Show it now.' : result ? `${verses.length} verse${verses.length === 1 ? '' : 's'} found` : 'Type a verse or any words you remember, and press Enter.'}</p>{/if}
+{#if onsend}<p class="muted tip" role="status">{ready && nextVerse ? 'Press Enter again and the church sees it.' : result?.guessed && passage ? `Did you mean ${sought >= 0 ? ref(verses[sought]) : passage.title}?` : result?.guessed && verses.length ? 'No verse has exactly these words. These are the nearest.' : passage ? 'Click a verse, or just type its number. 6:3 goes to another chapter.' : found.length ? 'Choose the chapter, or type it.' : result ? `${verses.length} verse${verses.length === 1 ? '' : 's'} found${at && verses.some((v) => v.book === at.book[0]) && verses.some((v) => v.book !== at.book[0]) ? `, ${where!.name} first` : ''}` : book ? 'Choose the chapter, or type it.' : 'Type a verse or any words you remember, and press Enter.'}</p>{/if}
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 {#if result}
-  {#if found.length}
+  {#if found.length === 1}
+    <!-- Only one book it can be: straight on to its chapters. -->
+    {@render chaptersOf(found[0])}
+  {:else if found.length}
     <div class="buttons" role="group" aria-label="Matching books">
-      {#each found as b}<button onclick={() => openBook(b)}>{nameOf(b)}</button>{/each}
+      {#each found as b}<button onclick={() => openBook(b)}><Icon name="scripture" size={18} />{nameOf(b)}</button>{/each}
     </div>
   {/if}
+  {#if found.length && verses.length && !wordsToo}<div class="also"><button onclick={() => (wordsToo = true)}><Icon name="search" size={17} />Look for “{query.trim()}” in the verses</button></div>{/if}
   {#if result.topics.length && !passage}
     <div class="topics" role="group" aria-label="Known passages">
       {#each result.topics as t}<button onclick={() => openTopic(t)}><Icon name="star" /><span><strong>{t.name}</strong><span class="muted">{t.reference.replace('-', '–')}</span></span></button>{/each}
@@ -296,7 +337,7 @@
     </div>
   {/if}
   <ul class="rows fill" aria-label="Bible results">
-    {#each verses as v, i}
+    {#each found.length && !wordsToo ? [] : verses as v, i}
       <li>
         <button class="verse" class:onnow={isLive(v)} class:active={isLive(v)} class:next={isNext(v)} class:picked={i === (picked < 0 ? sought : picked)} aria-label="{ref(v)} {v.text}"
                 {@attach scrollTo(i === sought)} onkeydown={(e) => verseKey(e, v)} onclick={(e) => (onsend && isNext(v) && e.detail < 2 ? onsend() : pick(i))} ondblclick={() => onlive(...itemAt(i))}>
@@ -315,6 +356,8 @@
       {#if !found.length && !result.topics.length}<li class="empty">No verse found. Try two or three words you are sure of.</li>{/if}
     {/each}
   </ul>
+{:else if book}
+  <section class="browse">{@render chaptersOf(book)}</section>
 {:else if wide}
   <div class="rows fill start">
     <h3>You can type</h3>
@@ -324,15 +367,6 @@
     </div>
     <p class="muted">Spelling mistakes are fine. Or choose a book on the left.</p>
   </div>
-{:else if book}
-  <section class="browse">
-    <h3>{nameOf(book)}</h3>
-    <ol class="chapters">
-      {#each { length: book[2] }, i}
-        <li><button aria-label="{nameOf(book)} chapter {i + 1}" onclick={() => openChapter(book!, i + 1)}>{i + 1}</button></li>
-      {/each}
-    </ol>
-  </section>
 {:else}
   <div class="browse testaments">
     {#each testaments as t}

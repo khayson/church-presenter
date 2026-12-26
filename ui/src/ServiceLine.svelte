@@ -3,8 +3,9 @@
   import type { Part } from './service'
 
   // The order of service along the brush stroke of the logo: white behind us, red where we are, grey ahead.
-  let { parts, now, next, showing, onpick, onlive, onadd }: {
+  let { parts, now, next, showing, onpick, onlive, onadd, ongrab, before }: {
     parts: Part[]; now: number; next: number; showing: boolean; onpick: (i: number) => void; onlive: (i: number) => void; onadd: () => void
+    ongrab: (e: PointerEvent, i: number) => void; before: number // dragging a part; before: where it would land, or -1
   } = $props()
 
   let room = $state(0)
@@ -26,11 +27,12 @@
       <path d={stroke(16, width - 16)} class="ahead" />
       {#if now >= 0}<path d={stroke(16, x(now))} class="behind" />{/if}
     </svg>
+    {#if before >= 0}<div class="here-line" style:left="{x(before - 0.5)}px" style:top="{y(x(before - 0.5)) - 22}px"></div>{/if}
     <ol>
       {#each parts as part, i (part.id)}
-        <li style:left="{x(i)}px" style:top="{y(x(i))}px" style:width="{step - 14}px">
+        <li data-part={i} style:left="{x(i)}px" style:top="{y(x(i))}px" style:width="{step - 14}px">
           <button class="stop" class:past={i < now} class:here={i === now} class:next={i === next && i !== now} class:onair={i === now && showing} class:empty={!part.items.length} aria-current={i === now ? 'step' : undefined}
-                  title="Click to see what is in it. Double-click: the church sees it at once" onclick={() => onpick(i)} ondblclick={() => onlive(i)} {@attach follow(i === now)}>
+                  title="Click to see what is in it. Double-click: the church sees it at once. Drag to move it" onclick={() => onpick(i)} ondblclick={() => onlive(i)} onpointerdown={(e) => ongrab(e, i)} {@attach follow(i === now)}>
             <i></i><strong>{part.name}</strong><span>{what(part)}</span>
           </button>
         </li>

@@ -113,7 +113,7 @@ fn bibles(state: State<AppState>) -> Vec<BibleInfo> {
 }
 
 /// What the operator probably means, from the most certain to the least.
-fn look_up(bible: &Bible, query: &str) -> rusqlite::Result<SearchResult> {
+fn look_up(bible: &Bible, query: &str, near: u8) -> rusqlite::Result<SearchResult> {
     let passage = |refs: &[reference::Reference]| -> rusqlite::Result<Vec<Verse>> {
         // Look up each part of "John 3:16,18"; collect stops at the first error, concat joins the parts.
         Ok(refs.iter().map(|r| bible.passage(r)).collect::<Result<Vec<_>, _>>()?.concat())
@@ -135,20 +135,23 @@ fn look_up(bible: &Bible, query: &str) -> rusqlite::Result<SearchResult> {
     if query.trim().chars().count() < 2 {
         return Ok(SearchResult { passage: false, verses: Vec::new(), books, guessed: false, topics });
     }
-    let verses = bible.search(query, 100)?;
+    let verses = bible.search(query, 100, near)?;
     if !verses.is_empty() {
         return Ok(SearchResult { passage: false, verses, books, guessed: false, topics });
     }
-    Ok(SearchResult { passage: false, verses: bible.search_closest(query, 30)?, books, guessed: true, topics })
+    // Nothing at all: it may be a book that is spelt nearly like this.
+    let books = if books.is_empty() && topics.is_empty() { reference::nearest_book(query).into_iter().collect() } else { books };
+    let verses = if books.is_empty() { bible.search_closest(query, 30, near)? } else { Vec::new() };
+    Ok(SearchResult { passage: false, verses, books, guessed: true, topics })
 }
 
 /// A reference ("John 3:16", "John 3:16,18") is looked up directly; anything else is a full-text search.
 /// (async) runs it off the main thread, so searching on every key press never freezes the windows.
 #[tauri::command(async)]
-fn search(bible: String, second: Option<String>, query: String, state: State<AppState>) -> Result<SearchResult, String> {
+fn search(bible: String, second: Option<String>, query: String, near: Option<u8>, state: State<AppState>) -> Result<SearchResult, String> {
     let bibles = state.bibles.lock().unwrap();
     let bible = find(&bibles, &bible);
-    let mut result = look_up(bible, &query).map_err(|e| e.to_string())?;
+    let mut result = look_up(bible, &query, near.unwrap_or(0)).map_err(|e| e.to_string())?;
     result.verses = with_second(&bibles, result.verses, second.as_deref())?;
     Ok(result)
 }
