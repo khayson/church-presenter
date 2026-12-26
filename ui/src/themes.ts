@@ -1,3 +1,4 @@
+import type { PHOTOS } from './photos.ts'
 import type { Item, Theme } from './types'
 
 // All three have ɛ, ɔ, Ɛ and Ɔ and come with the app, so slides look the same on every PC.
@@ -16,6 +17,24 @@ export const STARTERS: Theme[] = [
   { ...base, id: 3, name: 'Bright hall', weight: 600, color: '#101010', background: '#ffffff' },
   { ...base, id: 4, name: 'Big and bold', font: FONTS[2], weight: 800, size: 8 },
 ]
+
+// Themes over a photo, with the colour of the photo behind the words.
+export const PHOTO_THEMES: Omit<Theme, 'id'>[] = ([
+  ['Golden sky', 'golden-sky', '#2a1505', 0.5, FONTS[1]], ['Deep water', 'water', '#04141f', 0.45, FONTS[0]],
+  ['Starry night', 'starry-night', '#020a16', 0.4, FONTS[0]], ['Sunrise', 'sunrise-sea', '#2b0f00', 0.5, FONTS[0]],
+  ['Wheat field', 'wheat-at-sunset', '#2a1204', 0.6, FONTS[1]], ['Mountain', 'mountain', '#140a1c', 0.55, FONTS[0]],
+  ['Cross', 'cross', '#1a0508', 0.55, FONTS[1]], ['Open Bible', 'open-bible', '#120a08', 0.65, FONTS[1]],
+  ['Christmas lights', 'gold-lights', '#04161f', 0.6, FONTS[1]], ['Stage lights', 'stage-lights', '#070b1c', 0.6, FONTS[0]],
+] as [string, (typeof PHOTOS)[number], string, number, string][]).map(([name, photo, background, dim, font]) => {
+  const { id: _, ...rest } = base
+  return { ...rest, name, picture: `photo:${photo}`, background, dim, font, weight: 600 }
+})
+
+// The church's own themes with these added, under numbers that are still free.
+export function withPhotoThemes(themes: Theme[]): Theme[] {
+  const free = Math.max(0, ...themes.map((t) => t.id)) + 1
+  return [...themes, ...PHOTO_THEMES.map((t, i) => ({ ...t, id: free + i }))]
+}
 
 // Which theme each kind of item uses. Pictures and videos fill the screen and designed slides have their own look, so they need none.
 export type ThemeFor = Record<Exclude<Item['kind'], 'media' | 'design'>, number>

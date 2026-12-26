@@ -16,7 +16,7 @@
   import ThemesTab from './ThemesTab.svelte'
   import WordsTab from './WordsTab.svelte'
   import { load, save } from './store'
-  import { DEFAULT_FOR, STARTERS, type ThemeFor } from './themes'
+  import { DEFAULT_FOR, STARTERS, withPhotoThemes, type ThemeFor } from './themes'
   import {
     fileName, isVideo, parseSchedule, placement, scheduleText, verseSlide,
     type Item, type Output, type Placement, type ScreenInfo, type Song, type Theme, type Verse, type Written,
@@ -53,7 +53,7 @@
   let paused = $state(false)
   let restarts = $state(0)
 
-  let themes: Theme[] = $state(load('themes', STARTERS))
+  let themes: Theme[] = $state(load('photoThemes', false) ? load('themes', STARTERS) : withPhotoThemes(load('themes', STARTERS)))
   let themeFor: ThemeFor = $state(load('themeFor', DEFAULT_FOR))
   const themeOf = (item: Item | null) => !item || item.kind === 'media' || item.kind === 'design' ? null
     : themes.find((t) => t.id === item.theme) ?? themes.find((t) => t.id === themeFor[item.kind as keyof ThemeFor]) ?? themes[0]
@@ -79,7 +79,7 @@
   $effect(() => save('listenOpen', listenOpen))
   $effect(() => save('logo', logo))
   $effect(() => save('schedulePath', schedulePath))
-  $effect(() => save('themes', themes))
+  $effect(() => { save('themes', themes); save('photoThemes', true) }) // added once, so a deleted one stays away
   $effect(() => save('themeFor', themeFor))
 
   // Whatever changes (slide, black, logo, alert), the outputs get the whole picture at once.

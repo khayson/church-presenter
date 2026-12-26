@@ -3,7 +3,7 @@
   import Photos from './Photos.svelte'
   import Screen from './Screen.svelte'
   import { FONTS, fontName, type ThemeFor } from './themes'
-  import { fileName, type Theme } from './types'
+  import type { Theme } from './types'
 
   let { themes = $bindable(), themeFor = $bindable() }: { themes: Theme[]; themeFor: ThemeFor } = $props()
 
@@ -28,8 +28,6 @@
     picked = themes[0].id
   }
 
-  let photos: HTMLElement
-  let choosing = $state(false)
 </script>
 
 <div class="themes">
@@ -45,7 +43,13 @@
     {/each}
   </ul>
 
-  <div class="easel"><Screen slide={sample} {theme} /></div>
+  <div class="stand">
+    <div class="easel"><Screen slide={sample} {theme} /></div>
+    <section class="backgrounds" aria-label="Background pictures">
+      <h3>Background picture for {theme.name}</h3>
+      <Photos current={theme.picture} onpick={(path) => (theme.picture = path)} />
+    </section>
+  </div>
 
   <form class="fields" onsubmit={(e) => e.preventDefault()}>
     <label>Name <input bind:value={theme.name} /></label>
@@ -70,12 +74,6 @@
     </label>
     <label>Text colour <input type="color" bind:value={theme.color} /></label>
     <label>Background colour <input type="color" bind:value={theme.background} /></label>
-    <div class="field">Background picture
-      <span class="buttons">
-        <button type="button" popovertarget="theme-photos">{theme.picture ? 'Change' : 'Choose'}</button>
-        {#if theme.picture}<button type="button" onclick={() => (theme.picture = null)} title={fileName(theme.picture)}>Remove</button>{/if}
-      </span>
-    </div>
     {#if theme.picture}
       <label>Cover the picture <input type="range" min="0" max="1" step="0.05" bind:value={theme.dim} /></label>
     {/if}
@@ -84,7 +82,4 @@
       <button type="button" disabled={themes.length === 1} onclick={remove}>Delete theme</button>
     </div>
   </form>
-  <div id="theme-photos" class="popover pictures" aria-label="Pictures" popover bind:this={photos} ontoggle={(e) => (choosing = e.newState === 'open')}>
-    {#if choosing}<Photos onpick={(path) => { theme.picture = path; photos.hidePopover() }} />{/if}
-  </div>
 </div>

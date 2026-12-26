@@ -128,8 +128,9 @@
     pictureFor = what
     pictures.showPopover({ source: e.currentTarget as HTMLElement })
   }
-  async function usePicture(path: string) {
+  async function usePicture(path: string | null) {
     pictures.hidePopover()
+    if (!path) return
     if (pictureFor === 'new') return addPicture(path)
     if (pictureFor === 'background') slide.picture = path
     else if (part?.type === 'picture') part.path = path // the frame stays as it is

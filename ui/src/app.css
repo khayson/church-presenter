@@ -187,6 +187,8 @@ h2 { margin: 0; font-size: 16px; font-weight: 600; overflow: hidden; text-overfl
 
 /* A slide miniature for pictures and themes: the real slide with a strip that names it. */
 .tiles { flex: 1; min-height: 0; overflow-y: auto; display: grid; gap: 10px; align-content: start; grid-template-columns: repeat(auto-fill, minmax(min(12rem, 100%), 1fr)); }
+.tiles .group { grid-column: 1 / -1; }
+.tiles .group h3 { margin: 6px 0 0; padding: 0; }
 .tiles .empty { grid-column: 1 / -1; padding: 0; }
 .mini { display: block; width: 100%; padding: 0; overflow: hidden; background: var(--row); text-align: left; }
 .strip { display: flex; gap: 8px; padding: 4px 9px; }
@@ -329,7 +331,10 @@ svg.part * { pointer-events: none; } /* a click counts for the whole drawing */
 .pictures:popover-open { width: min(54rem, 92vw); max-height: min(40rem, 78vh); overflow-y: auto; }
 .photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 10px; }
 .photos img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
-#theme-photos { position-area: left span-top; }
+.stand { min-height: 0; display: grid; grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); gap: 14px; }
+.backgrounds { min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.backgrounds h3 { margin: 0; padding: 0; }
+.backgrounds .photos { grid-auto-rows: max-content; flex: 1; min-height: 0; overflow-y: auto; align-content: start; padding: 2px; }
 #layouts, #graphics, #pictures, #design-verse { position-area: bottom span-right; }
 .design-tile { position: relative; }
 .design-tile .open { position: absolute; top: 6px; right: 6px; min-height: 32px; padding: 0 9px; }

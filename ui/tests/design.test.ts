@@ -5,6 +5,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { GRAPHICS } from '../src/graphics.ts'
 import { PHOTOS, photoUrl } from '../src/photos.ts'
 import { TEMPLATES } from '../src/templates.ts'
+import { PHOTO_THEMES, STARTERS, withPhotoThemes } from '../src/themes.ts'
 import { fit, parseSchedule, scheduleText } from '../src/types.ts'
 
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} is not ${b}`)
@@ -35,6 +36,12 @@ test('every photo is there, with a small copy and its credit', () => {
   }
   assert.equal(readdirSync(new URL('photos/small/', folder)).length, PHOTOS.length)
   assert.equal(photoUrl('C:\\church\\choir.jpg'), null)
+})
+
+test('photo themes are added to the own ones without taking their numbers', () => {
+  const own = [{ ...STARTERS[0], id: 9, name: 'Ours' }], all = withPhotoThemes(own)
+  assert.equal(all[0], own[0])
+  assert.equal(new Set(all.map((t) => t.id)).size, 1 + PHOTO_THEMES.length)
 })
 
 test('graphics have no ids and no broken numbers', () => {
