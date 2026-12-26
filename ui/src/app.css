@@ -667,3 +667,19 @@ button.lamp { border: 0; } button.lamp:hover:not(:disabled) { background: var(--
 .book #bible { grid-template-rows: auto auto auto minmax(0, 1fr) auto auto; }
 .book .tray { grid-row: 5; margin: 0; padding: 14px 18px; border: 0; border-radius: 14px 14px 0 0; }
 .book .used { grid-row: 6; }
+
+/* Which service this is, and the ones prepared before. */
+.order > .name { min-height: 44px; margin: 0 0 8px; padding: 0 8px; border-color: transparent; background: none; font: 22px 'Archivo Black', sans-serif; }
+.order > .name:hover, .order > .name:focus { border-color: var(--edge); background: var(--row); }
+.switch { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 8px 4px; }
+.switch [aria-pressed='true'] { background: #fff; color: #000; }
+#reset { position-area: bottom span-right; }
+.undo { min-height: 30px; margin-left: 8px; }
+.kept { display: grid; gap: 4px; margin: 0 0 36px; }
+.kept li { display: flex; gap: 6px; }
+.kept .pick { flex: 1; min-width: 0; min-height: 56px; display: grid; grid-template-columns: minmax(0, 1.4fr) 1fr auto; justify-content: stretch; gap: 16px; padding: 0 18px; border-radius: 12px; background: var(--row); text-align: left; }
+.kept .pick:hover { background: var(--hover); }
+.kept strong { overflow: hidden; text-overflow: ellipsis; font: 16px/1.4 'Archivo Black', sans-serif; }
+.kept li > :last-child { min-width: 48px; justify-content: center; background: none; color: var(--muted); }
+.kept li > :last-child:hover { background: var(--hover); color: var(--text); }
+.files { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 18px; }

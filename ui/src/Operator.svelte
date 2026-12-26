@@ -35,7 +35,7 @@
   let view = $state<'prepare' | 'service' | 'bible'>('service')
   const desk = $derived(view === 'prepare')
   // What Prepare shows beside the order of service, or instead of it while something is written or laid out.
-  type Work = 'home' | 'library' | 'item' | 'editor' | 'designer' | 'style'
+  type Work = 'home' | 'services' | 'library' | 'item' | 'editor' | 'designer' | 'style'
   let work = $state<Work>('home')
   const busy = $derived(work === 'editor' || work === 'designer' || work === 'style')
   let under: Work = 'home' // where Done goes back to, and to which screen
@@ -101,6 +101,12 @@
   let chosen: Partial<Placement> = load('placement', {})
   let placed: Placement = $state({ live: 'off', stage: 'off' })
   let schedulePath: string | null = $state(load('schedulePath', null))
+  let serviceName: string = $state(load('serviceName', nameOfFile(load<string | null>('schedulePath', null) ?? '')))
+  // Services prepared before: each is on the left or in here, never lost by starting another.
+  type Kept = { id: number; name: string; parts: Part[] } // id: when it was put away
+  let kept = $state.raw<Kept[]>(load('services', []))
+  let began: Part[] | null = null // what the service started as; put away only when something was done with it
+  let undo = $state<number | null>(null) // the service that a reset has put away
 
   // Section sizes in % (see Splitter.svelte); the defaults are also what a double-click resets to.
   const DEFAULT = { order: 28, library: 60, spoken: 21, now: 72, nowBible: 52 }
@@ -113,6 +119,7 @@
   $effect(() => save('desk', layout))
   $effect(() => save('logo', logo))
   $effect(() => save('schedulePath', schedulePath))
+  $effect(() => save('serviceName', serviceName))
   $effect(() => { save('themes', themes); save('photoThemes', true) }) // added once, so a deleted one stays away
   $effect(() => save('themeFor', themeFor))
 
@@ -608,17 +615,21 @@
   }
 
   const scheduleFiles = [{ name: 'Celer service', extensions: ['schedule'] }]
-  // The schedule is remembered without saving, but opening or starting another one replaces it.
-  const mayReplace = async () => !parts.length ||
-    ask('This replaces the service on the left. Changes you have not saved to a file are lost.', { title: 'Another service', kind: 'warning' })
+  function nameOfFile(path: string) { return fileName(path).replace(/\.schedule$/, '') }
 
-  async function newSchedule() {
-    if (!(await mayReplace())) return
-    startWith([])
-  }
-
-  function startWith(service: Part[]) {
+  // Every way to another service goes through here. fresh: it can be made again with one click, so it need not be kept as it is.
+  function startWith(service: Part[], name: string, fresh: boolean, others = kept) {
+    const old = parts.length && parts !== began ? { id: Date.now(), name: serviceName.trim() || 'Service', parts } : null
+    if (old || others !== kept) {
+      const now = old ? [old, ...others] : others
+      try { save('services', now) } catch { return problem('There is no more room to keep services. Delete old ones under Another service first.') }
+      kept = now
+    }
+    undo = null
+    added = ''
     parts = service
+    began = fresh ? service : null
+    serviceName = name
     schedulePath = null
     into = parts[0]?.id ?? null
     seen = partNow = null
@@ -628,13 +639,27 @@
     work = 'home'
   }
 
+  function openKept(k: Kept) {
+    startWith(k.parts, k.name, false, kept.filter((o) => o !== k))
+  }
+  async function deleteKept(k: Kept) {
+    if (!(await ask(`Delete "${k.name}" for good? Your songs, texts and slides stay.`, { title: 'Delete a service', kind: 'warning' }))) return
+    kept = kept.filter((o) => o !== k)
+    save('services', kept)
+    if (undo === k.id) undo = null
+  }
+  function reset(to: Part[]) {
+    const before = kept
+    startWith(to, to.length ? serviceName : '', true)
+    if (kept !== before) undo = kept[0].id
+  }
+
   async function openSchedule() {
     try {
       const path = await open({ title: 'Open a service', filters: scheduleFiles })
       if (!path) return
       const items = parseSchedule(await invoke<string>('read_schedule', { path }))
-      if (!(await mayReplace())) return
-      startWith(items)
+      startWith(items, nameOfFile(path), false)
       schedulePath = path
     } catch (e) {
       problem(e)
@@ -643,7 +668,7 @@
 
   async function saveSchedule(as = false) {
     try {
-      const path = (!as && schedulePath) || (await chooseSave({ title: 'Save the service', defaultPath: schedulePath ?? 'Sunday.schedule', filters: scheduleFiles }))
+      const path = (!as && schedulePath) || (await chooseSave({ title: 'Save the service', defaultPath: schedulePath ?? `${serviceName.replace(/[\\/:*?"<>|]/g, '').trim() || 'Sunday'}.schedule`, filters: scheduleFiles }))
       if (!path) return
       await invoke('write_text', { path, contents: scheduleText(parts) })
       schedulePath = path
@@ -654,6 +679,7 @@
     }
   }
   let savedNote = $state(false)
+  const undoable = $derived(kept.find((k) => k.id === undo))
   let partName = $state('')
   let guide = $state(!load('guided', false)) // how the service works, until it is put away
   let opening = $state(true) // the wordmark is drawn over the desk; it takes no clicks, so nobody has to wait
@@ -907,15 +933,16 @@
 
   <!-- Prepare: on the left what the church will see, in order; on the right one thing at a time. -->
   <div class="prepare" class:busy hidden={!desk}>
-    <section class="order" aria-labelledby="order-h" hidden={busy}>
-      <header><h1 id="order-h">{schedulePath ? fileName(schedulePath).replace(/\.schedule$/, '') : 'This service'}</h1>
-        <button popovertarget="file">File</button></header>
-      <p class="muted" role="status">{added || (savedNote ? 'Saved' : parts.length ? 'From the first thing to the last' : 'Nothing in it yet')}</p>
-      <div id="file" class="popover menu" popover>
-        <button onclick={(e) => { hide(e); newSchedule() }}>Start a new service</button>
-        <button onclick={(e) => { hide(e); openSchedule() }}>Open a service</button>
-        <button disabled={!parts.length} onclick={(e) => { hide(e); saveSchedule() }}>Save</button>
-        <button disabled={!parts.length} onclick={(e) => { hide(e); saveSchedule(true) }}>Save under another name</button>
+    <section class="order" aria-label="Order of service" hidden={busy}>
+      <input class="name" bind:value={serviceName} placeholder="This service" aria-label="Name of this service" title="Click to name this service" />
+      <div class="switch">
+        <button aria-pressed={work === 'services'} onclick={() => (work = work === 'services' ? 'home' : 'services')}>Another service</button>
+        <button disabled={!parts.length} popovertarget="reset">Reset</button>
+      </div>
+      <p class="muted" role="status">{added || (undoable ? 'The one before is kept.' : parts.length ? 'Drag a part to move it' : 'Nothing in it yet')}{#if undoable && !added}<button class="undo" onclick={() => openKept(undoable!)}>Undo</button>{/if}</p>
+      <div id="reset" class="popover menu" popover>
+        <button disabled={!parts.some((p) => p.items.length)} onclick={(e) => { hide(e); reset(parts.map((p) => ({ ...p, items: [] }))) }}><span><strong>Empty every part</strong>Keeps the order, takes out what is in it</span></button>
+        <button onclick={(e) => { hide(e); reset([]) }}><span><strong>Start from nothing</strong>Takes out the parts as well</span></button>
       </div>
       <ol class="parts">
         {#each parts as part, i (part.id)}
@@ -954,19 +981,36 @@
     {#if !busy}<Splitter bind:value={layout.order} min={20} max={45} reset={DEFAULT.order} label="Resize the order of service" />{/if}
 
     <div class="work">
-      {#if work === 'home' && !parts.length}
-        <section class="home" aria-labelledby="start-h">
-          <h1 id="start-h">How does your service go?</h1>
-          <p class="muted">Start from one of these. You can change every part afterwards.</p>
+      {#if work === 'services' || (work === 'home' && !parts.length)}
+        <section class="home" aria-label="Services">
+          {#if kept.length}
+            <h1>Services you prepared</h1>
+            <ul class="kept">
+              {#each kept as k (k.id)}
+                {@const things = k.parts.reduce((n, p) => n + p.items.length, 0)}
+                <li>
+                  <button class="pick" onclick={() => openKept(k)} title="Open it. The service on the left takes its place here."><strong>{k.name}</strong>
+                    <span class="muted">{k.parts.length} {k.parts.length === 1 ? 'part' : 'parts'}, {things} {things === 1 ? 'thing' : 'things'} to show</span>
+                    <span class="muted">Put away {new Date(k.id).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</span></button>
+                  <button onclick={() => deleteKept(k)} aria-label="Delete {k.name}" title="Delete it"><Icon name="delete" /></button>
+                </li>
+              {/each}
+            </ul>
+          {/if}
+          <h1>{kept.length || parts.length ? 'Start a new one' : 'How does your service go?'}</h1>
+          <p class="muted">{parts.length ? 'The service on the left is kept, and you can come back to it here.' : 'Start from one of these. You can change every part afterwards.'}</p>
           <div class="orders">
             {#each ORDERS as order}
-              <button onclick={() => startWith(order.parts.reduce<Part[]>((all, name) => [...all, newPart(all, name)], []))}>
+              <button onclick={() => startWith(order.parts.reduce<Part[]>((all, name) => [...all, newPart(all, name)], []), order.name, true)}>
                 <strong>{order.name}</strong>
                 <span class="steps-in">{#each order.parts as name}<span>{name}</span>{/each}</span>
               </button>
             {/each}
           </div>
-          <p class="muted">Or type the first part at the bottom left.</p>
+          {#if !parts.length}<p class="muted">Or type the first part at the bottom left.</p>{/if}
+          <div class="files"><button onclick={openSchedule}>Open a file</button>
+            {#if parts.length}<button onclick={() => saveSchedule(true)}>Save this service as a file</button>{/if}
+            <span class="muted" role="status">{savedNote ? 'Saved' : 'A file takes a service to another computer.'}</span></div>
         </section>
       {:else if work === 'home' && partOpen}
         <section class="part-view" aria-label={partOpen.name}>
