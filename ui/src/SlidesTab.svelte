@@ -41,7 +41,7 @@
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 {#snippet tile(song: Song, item: Item, key: number | string, own: boolean)}
     <li class="design-tile">
-      <button class="mini" class:here={key === picked} disabled={!item.slides.length} title="Click to preview, double-click to go live"
+      <button class="mini" class:here={key === picked} disabled={!item.slides.length} title="Click to look at it, double-click to add it to the service"
               onclick={() => { picked = key; onshow(item, 0) }} ondblclick={() => onlive(item, 0)}>
         <Screen small slide={item.slides[0] ?? null} />
         <span class="strip"><span class="grow">{item.title}</span>{#if own}<span class="muted">{item.slides.length}</span>{/if}</span>

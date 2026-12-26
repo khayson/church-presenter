@@ -149,7 +149,7 @@
 
 {#snippet verse(h: Passage)}
   <button class="heard" class:next={isNext(h.item)} class:onair={isLive(h.item)} onclick={() => onshow(h.item, 0)} ondblclick={() => onlive(h.item, 0)}
-          title="Click to make it next, double-click to put it up">
+          title="Click: it waits in Next. Double-click: the church sees it at once">
     <span class="top"><strong>{h.title}</strong>{#if isLive(h.item)}<em>Live</em>{:else if isNext(h.item)}<em class="soon">Next</em>{:else}<span class="muted">Make next</span>{/if}</span>
     <span class="words">{(h.quoted ? 'Quoted: ' : '') + h.item.slides[0].text}</span>
   </button>
@@ -174,8 +174,9 @@
       <button onclick={() => stop()}>Stop</button>
     {/if}
     <div class="languages" role="group" aria-label="Verses that are heard">
-      <button aria-pressed={!automatic} onclick={() => (automatic = false)} title="A verse that is heard waits in Next until you send it">You send</button>
-      <button aria-pressed={automatic} onclick={() => (automatic = true)} title="Verses go on the screen as soon as they are heard">Auto</button>
+      <span class="muted">Verses heard</span>
+      <button aria-pressed={!automatic} onclick={() => (automatic = false)} title="A verse that is heard waits in Next until you send it">Wait in Next</button>
+      <button aria-pressed={automatic} onclick={() => (automatic = true)} title="Verses go on the screen as soon as they are heard">Show at once</button>
     </div>
     {#if microphones.length > 1}
       <select value={microphones.some((m) => m.deviceId === microphone) ? microphone : microphones[0].deviceId} aria-label="Microphone"

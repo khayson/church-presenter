@@ -550,8 +550,8 @@
   <footer class="row">
     <div class="buttons"><button onclick={remove}>Delete slides</button><button onclick={copy}>Make a copy</button></div>
     <div class="buttons">
-      <button disabled={scheduled} onclick={scheduleIt}>{scheduled ? 'In the schedule' : 'Add to schedule'}</button>
-      <button onclick={preview}>Show in Preview</button>
+      <button disabled={scheduled} onclick={scheduleIt}>{scheduled ? 'In the service' : 'Add to the service'}</button>
+      <button onclick={preview}>Make it next</button>
     </div>
   </footer>
   {/if}

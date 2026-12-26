@@ -5,9 +5,11 @@
   import { ref, scriptureItem, type Item, type Verse } from './types'
 
   // onshow: put an item in Preview at a slide; onlive: send it straight to Live.
+  // onsend: Enter was pressed a second time, or Space, after a verse was typed. wide: the Bible screen, with the books always beside the text.
   // liveVerse and nextVerse: the one on the projector and the one that comes next, so the list can mark them. used: passages shown before.
-  let { onshow, onlive, liveVerse, nextVerse = null, used = [] }: {
+  let { onshow, onlive, onsend, liveVerse, nextVerse = null, used = [], wide = false }: {
     onshow: (item: Item, at: number) => void; onlive: (item: Item, at: number) => void; liveVerse: Verse | null; nextVerse?: Verse | null; used?: Item[]
+    onsend?: () => void; wide?: boolean
   } = $props()
 
   type Bible = { id: string; title: string; credit: string; language: number }
@@ -108,7 +110,23 @@
     }
   }
 
+  // Type, Enter: it is next. Enter or Space again: the church sees it. The words are selected, so the next verse can be typed at once.
+  let ready = $state(false)
+  async function enter() {
+    if (ready && onsend) return onsend()
+    await search(false)
+    if (!verses.length) return
+    ready = true
+    field.select()
+  }
+  function fieldKey(e: KeyboardEvent) {
+    if (e.key !== ' ' || !ready || !onsend) return
+    e.preventDefault()
+    onsend()
+  }
+
   function typed() {
+    ready = false
     clearTimeout(timer)
     if (query.trim()) timer = setTimeout(() => search(true), 80)
     else browse(null)
@@ -127,9 +145,11 @@
     else browse(b)
   }
 
+  // Only opens it. A verse becomes next when it is clicked.
   function openChapter(b: Book, chapter: number) {
     query = `${nameOf(b)} ${chapter}`
-    search(false)
+    ready = false
+    search(true)
   }
 
   // The preacher named this verse: its chapter opens, unless the operator is typing here.
@@ -159,6 +179,10 @@
     search(true)
   }
 
+  // The book that is open on the shelf follows the passage, until another one is opened.
+  let shelf = $state.raw<Book | null>(null)
+  $effect(() => { if (passageBook) shelf = passageBook })
+
   const scrollTo = (wanted: boolean) => (node: HTMLElement) => {
     if (wanted) node.scrollIntoView({ block: 'center' })
   }
@@ -172,11 +196,33 @@
   }
 </script>
 
-<form class="searchbar" onsubmit={(e) => { e.preventDefault(); search(false) }}>
+{#snippet booksIn(t: (typeof testaments)[number])}
+  <ol class="books">
+    {#each t.books as b (b[0])}
+      {@const open = wide && b[0] === shelf?.[0]}
+      <li class:open><button aria-expanded={wide ? open : undefined} onclick={() => (wide && b[2] > 1 ? (shelf = open ? null : b) : openBook(b))} {@attach scrollTo(open)}>{nameOf(b)}</button>
+        {#if open}
+          <ol class="chapters">{#each { length: b[2] }, i}
+            <li><button class:picked={passageBook?.[0] === b[0] && verses[0]?.chapter === i + 1} aria-label="{nameOf(b)} chapter {i + 1}" onclick={() => openChapter(b, i + 1)}>{i + 1}</button></li>
+          {/each}</ol>
+        {/if}</li>
+    {/each}
+  </ol>
+{/snippet}
+
+{#if wide}
+  <nav class="shelf" aria-label="Books of the Bible">
+    <div class="languages" role="group" aria-label="Language of the book names">
+      {#each languages as [name, i]}<button type="button" aria-pressed={language === i} onclick={() => (language = i)}>{name}</button>{/each}
+    </div>
+    <div class="scroll">{#each testaments as t}<h3>{t.name}</h3>{@render booksIn(t)}{/each}</div>
+  </nav>
+{/if}
+<form class="searchbar" onsubmit={(e) => { e.preventDefault(); enter() }}>
   <!-- svelte-ignore a11y_autofocus -->
-  <input bind:this={field} bind:value={query} oninput={typed} placeholder="Type a reference like John 3:16 or Yohane 3:16, or any words" aria-label="Search the Bible" autofocus />
-  {#if passageBook && passageBook[2] > 1}<button type="button" onclick={() => browse(passageBook)}>{nameOf(passageBook)} chapters</button>{/if}
-  {#if result || book}<button type="button" onclick={() => browse(null)}>All books</button>{/if}
+  <input bind:this={field} bind:value={query} oninput={typed} onkeydown={fieldKey} placeholder={wide ? 'Type a verse: John 3:16, Yohane 3:16, or any words' : 'John 3:16, or any words'} aria-label="Search the Bible" autofocus />
+  {#if !wide && passageBook && passageBook[2] > 1}<button type="button" onclick={() => browse(passageBook)}>{nameOf(passageBook)} chapters</button>{/if}
+  {#if !wide && (result || book)}<button type="button" onclick={() => browse(null)}>All books</button>{/if}
   <select aria-label="Bible" title={current?.credit || current?.title} value={bible} onchange={(e) => chooseBible(e.currentTarget.value)}>
     {#each bibles as b}<option value={b.id}>{b.title}</option>{/each}
   </select>
@@ -184,7 +230,7 @@
     <option value="">One language</option>
     {#each bibles.filter((b) => b.id !== bible) as b}<option value={b.id}>With {b.title}</option>{/each}
   </select>
-  {#if !result}
+  {#if !result && !wide}
     <div class="languages" role="group" aria-label="Language of the book names">
       {#each languages as [name, i]}
         <button type="button" aria-pressed={language === i} onclick={() => (language = i)}>{name}</button>
@@ -192,6 +238,7 @@
     </div>
   {/if}
 </form>
+{#if onsend}<p class="muted tip" role="status">{ready && nextVerse ? 'It is next. Press Enter again and the church sees it.' : 'Type a verse and press Enter. Or click one below.'}</p>{/if}
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 {#if result}
   {#if found.length}
@@ -222,6 +269,8 @@
       {#if !found.length}<li class="empty">No verses found. Try fewer words or check the spelling.</li>{/if}
     {/each}
   </ul>
+{:else if wide}
+  <div class="rows fill"><p class="empty">Choose a book on the left, or type a verse above.</p></div>
 {:else if book}
   <section class="browse">
     <h3>{nameOf(book)}</h3>
@@ -236,9 +285,7 @@
     {#each testaments as t}
       <section>
         <h3>{t.name}</h3>
-        <ol class="books">
-          {#each t.books as b}<li><button onclick={() => openBook(b)}>{nameOf(b)}</button></li>{/each}
-        </ol>
+        {@render booksIn(t)}
       </section>
     {/each}
     {#if current?.credit}<p class="credit muted">{current.credit}</p>{/if}

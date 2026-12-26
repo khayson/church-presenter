@@ -64,7 +64,7 @@
 <ul class="found-list" aria-label={asked ? 'Found' : 'Used lately'}>
   {#each asked ? found : lately as item, i (i + item.kind + item.title)}
     <li>
-      <button class="hit" title="Click to make it next, double-click to put it up" onclick={() => onshow(item, 0)} ondblclick={() => onlive(item, 0)}>
+      <button class="hit" title="Click: it waits in Next. Double-click: the church sees it at once" onclick={() => onshow(item, 0)} ondblclick={() => onlive(item, 0)}>
         <span class="thumb"><Screen small slide={item.slides[0]} theme={look(item, item.slides[0])} /></span>
         <span class="about"><strong>{item.title}</strong><span>{names[item.kind]}{item.slides[0].text ? `: ${item.slides[0].text}` : ''}</span></span>
       </button>

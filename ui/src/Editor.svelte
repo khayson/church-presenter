@@ -233,8 +233,8 @@
       <button disabled={!item.slides.length} onclick={design} title="Opens these words in the slide editor, to add pictures, shapes and colours">Lay out by hand</button>
     </div>
     <div class="buttons">
-      <button disabled={!item.slides.length || scheduled} onclick={scheduleIt}>{scheduled ? 'In the schedule' : 'Add to schedule'}</button>
-      <button disabled={!item.slides.length} onclick={preview}>Show in Preview</button>
+      <button disabled={!item.slides.length || scheduled} onclick={scheduleIt}>{scheduled ? 'In the service' : 'Add to the service'}</button>
+      <button disabled={!item.slides.length} onclick={preview}>Make it next</button>
     </div>
   </footer>
 </section>

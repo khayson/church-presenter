@@ -15,17 +15,21 @@
 - Pop-up dialogs at start-up and on close.
 
 ## The arrangement
-Two screens, because preparing and projecting at once was crowded: seven sections and thirty buttons, with the same verse in four of them. The church asked for everything needed in a service to stay in view, but calm, and for something that is not like other church software. So sections were joined, not hidden.
+Three screens, named for when they are used: **Prepare**, **Service**, **Bible**. Before, seven sections and thirty buttons were on one screen, with the same verse in four of them. The church asked for everything needed in a service to stay in view, but calm, and for something that is not like other church software. So sections were joined, not hidden, and each screen answers one question.
 
 **Service** (rules in service.ts):
 - **The brush stroke is the service.** The order of service runs along the stroke of the logo (ServiceLine.svelte): white behind, red where it is, grey ahead.
-- **Red is what the church sees, amber is what comes next.** Whatever is clicked, anywhere, becomes Next; Space, Send Next or a double-click sends it. So a wrong click never reaches the projector. When nothing was chosen, Next is the slide after this one, then the next item of the service; after a verse that is not in the service, the next verse of the Bible; after a video or song put in between, the item it interrupted goes on.
-- **Listening** on the left: the words as they are spoken, and every verse on the spot where it was named. "You send": a verse that is clearly named waits in Next and its chapter opens, but only while the Bible is open and never over something the operator chose. "Auto": it goes up by itself.
+- **Red is what the church sees, amber is what comes next.** Whatever is clicked, anywhere, becomes Next; Space, Show next or a double-click shows it. So a wrong click never reaches the projector. When nothing was chosen, Next is the slide after this one, then the next item of the service; after a verse that is not in the service, the next verse of the Bible; after a video or song put in between, the item it interrupted goes on.
+- **Listening** on the left: the words as they are spoken, and every verse on the spot where it was named. "Wait in Next": a verse that is clearly named waits in Next and its chapter opens, but only while the Bible is open and never over something the operator chose. "Show at once": it goes up by itself.
 - **Live and Next** in the middle on black, with the slides of the item under them. With the Bible open they become a list of the points, which needs less room.
-- **Bible or Find anything** on the right. The Bible opens by itself for a sermon or a passage, and with Ctrl+B at any time: the whole chapter in large text, the next verse one click away, Used today at the bottom. Find anything (Find.svelte) searches the Bible, songs, texts, slides and media together; the plus adds to the service.
+- **Bible or Find anything** on the right. The Bible opens by itself for a sermon or a passage, ; Ctrl+B goes to the Bible screen: the whole chapter in large text, the next verse one click away, Used today at the bottom. Find anything (Find.svelte) searches the Bible, songs, texts, slides and media together; the plus adds to the service.
 - Logo, message, screens and themes are under More.
 
-**Prepare** has the library tabs, Preview, the output and the order of service. Nothing looked at there becomes Next, and no key starts anything there. An editor opened from Service shows Prepare around it and goes back when it is closed.
+**Bible** is for speed: books and chapters always on the left, the chapter in large text, what is on the screen and next on the right. Type a verse, Enter: it is next. Enter or Space again: the church sees it. The words stay selected, so the next verse can be typed at once. Opening a chapter never changes Next; only a verse that is clicked or typed does. It is the same page as Service, arranged by CSS (`.book`), so the verse, the chapter and Listening carry on when the operator goes back and forth.
+
+**Prepare** asks one question: What do you want to add? On the left is the service, top to bottom; on the right one thing at a time: the six things to add, a library with what is chosen beside it, or one item of the service with its slides. It has no Go live and no output, and no key shows anything from it. Editors take the whole screen, and Done goes back to where they were opened from, also in the middle of a service (enter and leave in Operator.svelte).
+
+Words on the desk are plain: On the screen, Next, Show next, Change. No button is only an icon, except arrows and crosses. How it works is written in the empty screen until somebody has read it.
 
 In Auto a verse goes live once it is sure (heard the same way twice, or in a finished phrase), a chapter alone waits for its verse, a quotation never replaces a song or a picture, and nothing interrupts a video.
 
@@ -60,5 +64,5 @@ The brand is Celer: black stage, white type, one brush stroke. The style guide i
 - **Targets:** buttons are 36 px tall, 44 px along the top bar (32 px for the schedule file buttons, 30 px for the list/slides switch).
 - **Motion:** the wordmark is drawn when the app opens, over a desk that already works; the lamp changes in 120 ms; the projector fades. None of it when the system asks for reduced motion.
 - **Keys:** Space, right and down send Next, left and up back, B black, C clear, L logo, / search. Not while something is typed, and none of them reaches the projector from an editor or an open box. Esc first leaves the search, then clears.
-- **Safety:** nothing reaches Live without Send Next (Space, Ctrl+Enter), Go live in Prepare, or a double-click. Editing a theme never changes what is already live.
+- **Safety:** nothing reaches Live without Show next (Space, Ctrl+Enter, or a second Enter after typing a verse) or a double-click in Service or Bible. Editing a theme never changes what is already live.
 - **Content-agnostic:** every item is a list of slides; the library has one tab per kind of content.

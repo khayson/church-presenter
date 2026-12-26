@@ -73,7 +73,7 @@
   {#each songs as s (s.id)}
     <li class="found">
       <button class:picked={s.id === picked} disabled={!words(s)} onclick={() => pick(s)} ondblclick={() => onlive(writtenItem(kind, s), 0)}
-              title="Click to preview, double-click to go live">
+              title="Click to look at it, double-click to add it to the service">
         <strong>{s.title}</strong><span class="muted">{words(s)}</span>
       </button>
       <button class="now" aria-pressed={s.id === editing} onclick={() => onedit(s)} aria-label="Edit {s.title}" title="Edit"><Icon name="edit" size={16} /></button>
