@@ -314,7 +314,9 @@ input[type='color'] { width: 64px; height: 36px; padding: 2px; background: var(-
 .frame.typing i { display: none; }
 .frame i { position: absolute; width: 12px; height: 12px; margin: -6px; border-radius: 3px; background: #fff; border: 1px solid #000; }
 .frame i::before { content: ''; position: absolute; inset: -6px; } /* easier to grab than it looks */
-.frame i[data-handle*='n'] { top: 0; } .frame i[data-handle*='s'] { top: 100%; }
+.frame i[data-handle='turn'] { left: 50%; top: -26px; width: 14px; height: 14px; margin: -7px; border-radius: 50%; cursor: grab; }
+.frame i[data-handle='turn']::after { content: ''; position: absolute; left: 5px; top: 13px; width: 2px; height: 12px; background: #fff; pointer-events: none; }
+.frame i[data-handle='n'], .frame i[data-handle='ne'], .frame i[data-handle='nw'] { top: 0; } .frame i[data-handle*='s'] { top: 100%; }
 .frame i[data-handle='e'], .frame i[data-handle='w'] { top: 50%; cursor: ew-resize; }
 .frame i[data-handle*='w'] { left: 0; } .frame i[data-handle*='e'] { left: 100%; }
 .frame i[data-handle='n'], .frame i[data-handle='s'] { left: 50%; cursor: ns-resize; }

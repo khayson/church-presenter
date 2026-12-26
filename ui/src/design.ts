@@ -123,6 +123,14 @@ export function resize(box: Box & { turn: number }, handle: string, dx: number, 
   return { x: cx - w / 2, y: cy - h / 2, w, h }
 }
 
+// The turn that points a box's top at x, y. Straight and slanted by 45 are easy to hit; steps goes by 15 degrees at a time.
+export function turnTo(box: Box, x: number, y: number, steps: boolean): number {
+  const angle = (Math.atan2(y - box.y - box.h / 2, x - box.x - box.w / 2) * 180) / Math.PI + 90
+  const step = steps ? 15 : 45, near = Math.round(angle / step) * step
+  const turn = steps || Math.abs(angle - near) < 3 ? near : Math.round(angle)
+  return turn > 180 ? turn - 360 : turn
+}
+
 // Lines a part up with the slide.
 export function lineUp(box: Box, to: 'left' | 'middle' | 'right' | 'top' | 'centre' | 'bottom') {
   if (to === 'left') box.x = 5

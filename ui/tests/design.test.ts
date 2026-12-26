@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { designFrom, designItem, HEIGHT, LAYOUTS, lineUp, newShape, newText, pack, resize, snap, unpack } from '../src/design.ts'
+import { designFrom, designItem, HEIGHT, LAYOUTS, lineUp, newShape, newText, pack, resize, snap, turnTo, unpack } from '../src/design.ts'
 import { fit, parseSchedule, scheduleText } from '../src/types.ts'
 
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} is not ${b}`)
@@ -42,6 +42,17 @@ test('slides of a text can be decorated', () => {
   const d = designFrom({ text: 'So then faith', caption: 'Romans 10:17' }, null, fit)
   assert.deepEqual(d.parts.map((p) => p.type === 'text' && p.text), ['So then faith', 'Romans 10:17'])
   assert.equal(designFrom({ text: 'x', caption: '' }, null, fit).parts.length, 1)
+})
+
+test('turning follows the mouse, and is easy to make straight', () => {
+  const box = { x: 40, y: 20, w: 20, h: 10 } // its middle is at 50, 25
+  assert.equal(turnTo(box, 50, 5, false), 0)
+  assert.equal(turnTo(box, 50.5, 5, false), 0) // nearly straight
+  assert.equal(turnTo(box, 80, 25, false), 90)
+  assert.equal(turnTo(box, 20, 25, false), -90)
+  assert.equal(turnTo(box, 50, 45, false), 180)
+  assert.equal(turnTo(box, 57.28, 5, false), 20)
+  assert.equal(turnTo(box, 57.28, 5, true), 15)
 })
 
 test('lining up', () => {

@@ -2,7 +2,7 @@
   import { convertFileSrc, invoke } from '@tauri-apps/api/core'
   import { open } from '@tauri-apps/plugin-dialog'
   import { flushSync, onDestroy, untrack } from 'svelte'
-  import { designFrom, designItem, designSlide, HEIGHT, LAYOUTS, lineUp, newPicture, newShape, newText, pack, readable, resize, snap, unpack, type Box, type Design, type Part } from './design'
+  import { designFrom, designItem, designSlide, HEIGHT, LAYOUTS, lineUp, newPicture, newShape, newText, pack, readable, resize, snap, turnTo, unpack, type Box, type Design, type Part } from './design'
   import Drawing, { placeOf, styleOf } from './Drawing.svelte'
   import Icon from './Icon.svelte'
   import { Keeper } from './keeper.svelte'
@@ -200,6 +200,11 @@
     const dx = (e.clientX - drag.x) * scale, dy = (e.clientY - drag.y) * scale
     if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 4) return // a shaky click is not a move
     drag.moved = true
+    if (drag.handle === 'turn') {
+      const slideAt = canvas.getBoundingClientRect()
+      part.turn = turnTo(part, (e.clientX - slideAt.left) * scale, (e.clientY - slideAt.top) * scale, e.shiftKey)
+      return
+    }
     if (drag.handle) {
       Object.assign(part, round(resize(drag.from, drag.handle, dx, dy, e.shiftKey !== (part.type === 'picture'))))
       return
@@ -277,7 +282,7 @@
   }
 
   // The panel's fields change the part directly; this makes each of them an undo step and saves it.
-  const field = (e: Event) => changed(picked + (e.target as HTMLElement).closest('label')!.textContent!.trim())
+  const field = (e: Event) => changed(picked + (e.target as HTMLElement).closest('label')!.textContent!.replace(/[-\d]+°/, '').trim())
 
   const item = () => designItem(now())
   const scheduleIt = async () => { await saveFirst(); onschedule(item()) }
@@ -362,6 +367,7 @@
           {/if}
           <div class="frame" class:typing style={placeOf(part)}>
             {#each ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as h}<i data-handle={h}></i>{/each}
+            <i data-handle="turn" title="Drag to turn. Shift: 15 degrees at a time"></i>
           </div>
         {/if}
         {#each lines as l}
@@ -394,7 +400,7 @@
           <label>Round corners <input type="range" min="0" max="10" step="0.1" bind:value={part.corner} /></label>
         {/if}
         <label>See-through <input type="range" min="0" max="0.95" step="0.05" value={1 - part.opacity} oninput={(e) => (part.opacity = 1 - +e.currentTarget.value)} /></label>
-        <label>Turn <input type="range" min="-180" max="180" step="1" bind:value={part.turn} /></label>
+        <label>Turn, {part.turn}° <input type="range" min="-180" max="180" step="1" bind:value={part.turn} /></label>
         <div class="field stack">Line up with the slide
           <div class="buttons">
             {#each [['left', 'Left'], ['middle', 'Middle'], ['right', 'Right'], ['top', 'Top'], ['centre', 'Centre'], ['bottom', 'Bottom']] as const as [to, name]}
