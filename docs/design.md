@@ -26,6 +26,7 @@ Sermons, the last library tab, is for after the service: every transcript by dat
 
 Things used every minute (tabs, Black, Clear) are large. Tools used now and then (Logo, Alert, Screens, Themes) are smaller, with the name under the icon.
 Themes open over the whole window, with the slide large in the middle. While they are open, no key reaches the projector.
+A verse can be shown in two languages, one under the other, both at the same size and the second a little dimmer. The operator picks the second Bible once, beside the first; search, the verses heard, Next slide and the schedule all follow. A verse the second Bible doesn't have stays alone.
 Asking for one verse lists its whole chapter with that verse picked, so the next verse the preacher reads is one click away.
 
 ## Our rules

@@ -23,6 +23,8 @@
   let book = $state.raw<Book | null>(null)
   let bibles: Bible[] = $state.raw([])
   let bible: string = $state(load('bible', 'kjv')) // id of the one verses come from
+  let second: string = $state(load('secondBible', '')) // the Bible shown under it, or '' for one language
+  $effect(() => save('secondBible', second))
   let language: number = $state(load('bookLanguage', 0)) // index into a book's names
   $effect(() => save('bible', bible))
   $effect(() => save('bookLanguage', language))
@@ -43,6 +45,7 @@
 
   // The names and the list follow the Bible; Preview and Live keep the verses they have until the operator changes them.
   async function chooseBible(id: string) {
+    if (id === second) second = bible // the two change places
     bible = id
     language = current!.language
     try {
@@ -51,6 +54,15 @@
     } catch (e) {
       error = String(e)
     }
+  }
+
+  // Preview is changed too, so the operator sees at once what two languages look like. Live stays as it is.
+  async function chooseSecond(id: string) {
+    second = id
+    const was = picked
+    if (!query.trim()) return
+    await search(true)
+    if (was >= 0 && was < verses.length) pick(was)
   }
 
   const testaments = $derived([
@@ -66,7 +78,7 @@
   let latest = 0 // the newest search; answers to older ones are thrown away
   let timer: ReturnType<typeof setTimeout>
 
-  const ask = (q: string) => invoke<Result>('search', { bible, query: q })
+  const ask = (q: string) => invoke<Result>('search', { bible, second: second || null, query: q })
 
   // While typing, only the list changes. Enter also puts the first verse in Preview.
   async function search(typing: boolean) {
@@ -157,6 +169,10 @@
   {#if result || book}<button type="button" onclick={() => browse(null)}>All books</button>{/if}
   <select aria-label="Bible" title={current?.credit || current?.title} value={bible} onchange={(e) => chooseBible(e.currentTarget.value)}>
     {#each bibles as b}<option value={b.id}>{b.title}</option>{/each}
+  </select>
+  <select aria-label="Second language" title="Show every verse in two languages, one under the other" value={second} onchange={(e) => chooseSecond(e.currentTarget.value)}>
+    <option value="">One language</option>
+    {#each bibles.filter((b) => b.id !== bible) as b}<option value={b.id}>With {b.title}</option>{/each}
   </select>
   {#if !result}
     <div class="languages" role="group" aria-label="Language of the book names">

@@ -69,7 +69,7 @@
     if (mine !== run) return // stopped in the meantime
     const text = await invoke<string>('transcribe', wav(phrase))
     const found = await invoke<{ heard: { verses: Verse[]; quoted: boolean; whole: boolean }[]; place: unknown }>(
-      'detect', { bible: load('bible', 'kjv'), text, place })
+      'detect', { bible: load('bible', 'kjv'), second: load('secondBible', '') || null, text, place })
     if (mine !== run) return // stop() has kept the words
     const passages = found.heard.map(({ verses, quoted, whole }) => {
       const item = scriptureItem(verses)

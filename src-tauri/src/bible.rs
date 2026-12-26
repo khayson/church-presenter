@@ -14,6 +14,24 @@ pub struct Verse {
     pub chapter: u32,
     pub verse: u32,
     pub text: String,
+    #[serde(default)]
+    pub also: Option<Also>, // the same verse in a second language, shown under it
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Also {
+    pub bible: String,
+    pub book_name: String,
+    pub text: String,
+}
+
+/// Puts the same verses from a second Bible with these. A verse it doesn't have stays alone.
+pub fn add_second(verses: &mut [Verse], second: &Bible) -> rusqlite::Result<()> {
+    for v in verses.iter_mut().filter(|v| v.bible != second.id) {
+        let same = Reference { book: v.book, chapter: v.chapter, verse: Some(v.verse), end: None };
+        v.also = second.passage(&same)?.pop().map(|s| Also { bible: s.bible, book_name: s.book_name, text: s.text });
+    }
+    Ok(())
 }
 
 pub struct Bible {
@@ -49,6 +67,7 @@ impl Bible {
             chapter: row.get(1)?,
             verse: row.get(2)?,
             text: row.get(3)?,
+            also: None,
         })
     }
 
@@ -174,6 +193,23 @@ mod tests {
 
     fn refs(verses: &[Verse]) -> Vec<String> {
         verses.iter().map(|v| format!("{} {}:{}", v.book_name, v.chapter, v.verse)).collect()
+    }
+
+    #[test]
+    fn a_second_language_goes_with_the_verse() {
+        let english = test_bible();
+        let mut verses = english.passage(&Reference { book: 43, chapter: 3, verse: Some(16), end: Some((3, 17)) }).unwrap();
+        assert!(!verses.is_empty());
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(include_str!("../../scripts/schema.sql")).unwrap();
+        conn.execute("INSERT INTO meta (name, abbrev, lang, credit) VALUES ('T', 'Twi', 'twi', '')", []).unwrap();
+        conn.execute("INSERT INTO verses (book, chapter, verse, text) VALUES (43, 3, 16, 'Na sɛnea')", []).unwrap();
+        let twi = Bible::new(conn, "twi".into()).unwrap();
+        add_second(&mut verses, &twi).unwrap();
+        assert_eq!(verses[0].also.as_ref().unwrap().text, "Na sɛnea");
+        assert!(verses.iter().skip(1).all(|v| v.also.is_none()), "a verse the second Bible doesn't have stays alone");
+        add_second(&mut verses, &english).unwrap();
+        assert_eq!(verses[0].also.as_ref().unwrap().bible, "twi", "a Bible is never put with itself");
     }
 
     #[test]

@@ -6,7 +6,7 @@ mod songs;
 mod speech;
 mod spoken;
 
-use bible::{Bible, Verse};
+use bible::{add_second, Bible, Verse};
 use serde::{Deserialize, Serialize};
 use sermons::{Line, Sermon, Sermons};
 use songs::{Song, Songs};
@@ -23,6 +23,7 @@ const OUTPUTS: [(&str, &str); 2] = [("live", "Live"), ("stage", "Stage")];
 struct Slide {
     text: String,
     caption: String,       // shown under the text on the screen, e.g. "John 3:16"; may be empty
+    also: Option<String>,  // the same words in a second language, shown under them
     label: Option<String>, // for the operator and stage only, e.g. "Chorus"
     media: Option<String>, // path of a picture or video shown full screen
 }
@@ -77,6 +78,14 @@ fn find<'a>(bibles: &'a [Bible], id: &str) -> &'a Bible {
     bibles.iter().find(|b| b.id == id).unwrap_or(&bibles[0])
 }
 
+/// Adds the second language, if the operator chose one that is installed.
+fn with_second(bibles: &[Bible], mut verses: Vec<Verse>, second: Option<&str>) -> Result<Vec<Verse>, String> {
+    if let Some(bible) = second.and_then(|id| bibles.iter().find(|b| b.id == id)) {
+        add_second(&mut verses, bible).map_err(|e| e.to_string())?;
+    }
+    Ok(verses)
+}
+
 #[derive(Serialize)]
 struct BibleInfo {
     id: String,
@@ -96,7 +105,7 @@ fn bibles(state: State<AppState>) -> Vec<BibleInfo> {
 /// A reference ("John 3:16", "John 3:16,18") is looked up directly; anything else is a full-text search.
 /// (async) runs it off the main thread, so searching on every key press never freezes the windows.
 #[tauri::command(async)]
-fn search(bible: String, query: String, state: State<AppState>) -> Result<SearchResult, String> {
+fn search(bible: String, second: Option<String>, query: String, state: State<AppState>) -> Result<SearchResult, String> {
     let bibles = state.bibles.lock().unwrap();
     let bible = find(&bibles, &bible);
     let result = match reference::parse(&query) {
@@ -110,7 +119,9 @@ fn search(bible: String, query: String, state: State<AppState>) -> Result<Search
             verses.map(|verses| SearchResult { passage: false, verses, books })
         }
     };
-    result.map_err(|e| e.to_string())
+    let mut result = result.map_err(|e| e.to_string())?;
+    result.verses = with_second(&bibles, result.verses, second.as_deref())?;
+    Ok(result)
 }
 
 /// The books of a Bible: number, names (English, Asante Twi, Fante, Akuapem Twi) and number of chapters.
@@ -120,10 +131,13 @@ fn books(bible: String, state: State<AppState>) -> Result<Vec<(u8, [&'static str
     Ok(books.into_iter().map(|(book, chapters)| (book, reference::names(book), chapters)).collect())
 }
 
-/// The next (forward = true) or previous verse in Bible order; lets a live passage run past its last verse.
+/// The next (forward = true) or previous verse in Bible order; lets a live passage run past its last verse, in the same languages.
 #[tauri::command]
 fn adjacent(verse: Verse, forward: bool, state: State<AppState>) -> Result<Option<Verse>, String> {
-    find(&state.bibles.lock().unwrap(), &verse.bible).adjacent(&verse, forward).map_err(|e| e.to_string())
+    let bibles = state.bibles.lock().unwrap();
+    let next = find(&bibles, &verse.bible).adjacent(&verse, forward).map_err(|e| e.to_string())?;
+    let second = verse.also.as_ref().map(|a| a.bible.as_str());
+    Ok(with_second(&bibles, next.into_iter().collect(), second)?.pop())
 }
 
 /// Sets what the outputs show and tells every window (Live and Stage listen for "output").
@@ -281,7 +295,7 @@ struct Detected {
 
 /// The passages in what the preacher said, shown in the chosen Bible.
 #[tauri::command(async)]
-fn detect(bible: String, text: String, mut place: Place, state: State<AppState>) -> Result<Detected, String> {
+fn detect(bible: String, second: Option<String>, text: String, mut place: Place, state: State<AppState>) -> Result<Detected, String> {
     let bibles = state.bibles.lock().unwrap();
     let chosen = find(&bibles, &bible);
     let mut heard = Vec::new();
@@ -303,6 +317,10 @@ fn detect(bible: String, text: String, mut place: Place, state: State<AppState>)
             }
             heard.push(Heard { verses, quoted: true, whole: false });
         }
+    }
+    for h in &mut heard {
+        // take leaves an empty list behind for a moment, because the verses can't be moved out of a borrowed Heard
+        h.verses = with_second(&bibles, std::mem::take(&mut h.verses), second.as_deref())?;
     }
     Ok(Detected { heard, place })
 }

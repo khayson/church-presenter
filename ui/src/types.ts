@@ -1,9 +1,10 @@
 // Verse mirrors the Rust `Verse` in src-tauri/src/bible.rs, Song mirrors songs.rs; Slide and Output mirror src-tauri/src/lib.rs.
-export type Verse = { bible?: string; book: number; book_name: string; chapter: number; verse: number; text: string }
+export type Verse = { bible?: string; book: number; book_name: string; chapter: number; verse: number; text: string; also?: Also | null }
+export type Also = { bible: string; book_name: string; text: string } // the same verse in a second language
 // theme: its own look, or null for the theme chosen for its kind. Announcements are kept the same way as songs.
 export type Song = { id: number; title: string; lyrics: string; theme: number | null }
-// caption is shown on the screen under the text; label is for the operator and stage only ("Chorus"); media is a file path.
-export type Slide = { text: string; caption: string; label?: string; media?: string }
+// also is the same words in a second language; caption is shown on the screen under the text; label is for the operator and stage only ("Chorus"); media is a file path.
+export type Slide = { text: string; caption: string; also?: string; label?: string; media?: string }
 // How slides look on the projector; the fields are explained on the Rust `Theme`. size = largest text size, in % of the screen's width.
 export type Theme = {
   id: number; name: string; font: string; weight: number; size: number; color: string
@@ -20,7 +21,8 @@ export type Item = { kind: 'scripture' | 'song' | 'text' | 'media'; title: strin
 export type Written = 'song' | 'text' // the kinds that are typed in the editor
 
 export const ref = (v: Verse) => `${v.book_name} ${v.chapter}:${v.verse}`
-export const verseSlide = (v: Verse): Slide => ({ text: v.text, caption: ref(v) })
+export const verseSlide = (v: Verse): Slide =>
+  v.also ? { text: v.text, also: v.also.text, caption: `${ref(v)} (${ref({ ...v, ...v.also })})` } : { text: v.text, caption: ref(v) }
 
 export function scriptureItem(verses: Verse[]): Item {
   const first = verses[0], last = verses[verses.length - 1]

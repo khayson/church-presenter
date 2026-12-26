@@ -5,6 +5,14 @@ import { blocks, nameSlide, splitSlides, songItem, textItem, mediaItem, isVideo,
 
 const words = (title: string, lyrics: string, id = 0) => ({ id, title, lyrics, theme: null })
 
+test('a verse in two languages has both texts and both names', () => {
+  const v = { book: 43, book_name: 'John', chapter: 3, verse: 16, text: 'For God' }
+  assert.deepEqual(scriptureItem([v]).slides, [{ text: 'For God', caption: 'John 3:16' }])
+  const both = scriptureItem([{ ...v, also: { bible: 'asante_twi', book_name: 'Yohane', text: 'Na sɛnea' } }])
+  assert.deepEqual(both.slides, [{ text: 'For God', also: 'Na sɛnea', caption: 'John 3:16 (Yohane 3:16)' }])
+  assert.equal(both.title, 'John 3:16')
+})
+
 test('song sections become slides, named by their first line', () => {
   const item = songItem(words('Amazing Grace',
     'Verse 1\nAmazing grace\nhow sweet the sound\n\n[Chorus]\nMy chains are gone\n\n\nPre-chorus:\nOh\n\nNo label here\nsecond line', 7))

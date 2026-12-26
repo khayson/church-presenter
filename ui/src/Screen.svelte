@@ -46,7 +46,12 @@
       <img class="media backdrop" src={convertFileSrc(themed.picture)} alt="" />
       <div class="media" style:background-color={themed.background} style:opacity={themed.dim}></div>
     {/if}
-    {#if slide.text}<p style:--f={fit(slide.text, themed?.size)}>{slide.text}</p>{/if}
+    {#if slide.text}
+      <!-- Both languages have the same size; the empty line stands for the space between them. -->
+      {@const size = fit(slide.also ? `${slide.text}\n\n${slide.also}` : slide.text, themed?.size)}
+      <p style:--f={size}>{slide.text}</p>
+      {#if slide.also}<p class="also" style:--f={size}>{slide.also}</p>{/if}
+    {/if}
     {#if slide.caption}<small>{slide.caption}</small>{/if}
   {/if}
   {#if alert && !black}
