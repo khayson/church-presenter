@@ -9,8 +9,9 @@
   // onshow: put an item in Preview at a slide; onlive: send it straight to Live.
   // onsend: Enter was pressed a second time, or Space, after a verse was typed. wide: the Bible screen, with the books always beside the text.
   // up and soon: the verses on the projector and the ones that come next, so the list can mark them. used: passages shown before.
-  let { onshow, onlive, onsend, onadd, addTo = '', up = [], soon = [], used = [], wide = false }: {
-    onshow: (item: Item, at: number) => void; onlive: (item: Item, at: number) => void; up?: Verse[]; soon?: Verse[]; used?: Item[]
+  // active: its screen is in front. It is only hidden otherwise, so it is found again as it was left.
+  let { active, onshow, onlive, onsend, onadd, addTo = '', up = [], soon = [], used = [], wide = false }: {
+    active: boolean; onshow: (item: Item, at: number) => void; onlive: (item: Item, at: number) => void; up?: Verse[]; soon?: Verse[]; used?: Item[]
     onsend?: () => void; wide?: boolean; onadd?: (item: Item) => void; addTo?: string // the part of the service it would be added to
   } = $props()
 
@@ -71,8 +72,7 @@
   // Another Bible, or a second one: the list and what is chosen or next are taken from it as well, to compare them at once.
   async function again() {
     const was = verses[picked]
-    if (several(query)) result = { ...result!, verses: (await fresh(verses)).found }
-    else if (query.trim()) await search(true)
+    await renew()
     const { found, missing } = await fresh(chosen.length ? chosen : was ? [was] : [])
     if (chosen.length) choose(found)
     else if (found.length) {
@@ -82,6 +82,27 @@
     }
     if (missing.length) error = `${missing.map(ref).join(', ')} is not in this Bible. Some newer translations leave out verses that the oldest copies don't have.`
   }
+  // The list, from the Bible that is chosen now.
+  async function renew() {
+    if (several(query)) result = { ...result!, verses: (await fresh(verses)).found }
+    else if (query.trim()) await search(true)
+  }
+  // Prepare has a Bible page of its own. When another Bible was chosen there, this one follows; what is Next stays as it is.
+  async function follow() {
+    const now = load('bible', bible), under = load('secondBible', second)
+    language = load('bookLanguage', language)
+    if (now === bible && under === second) return
+    bible = now
+    second = under
+    try {
+      books = await invoke<Book[]>('books', { bible })
+      await renew()
+      chosen = (await fresh(chosen)).found
+    } catch (e) {
+      error = String(e)
+    }
+  }
+  $effect(() => { if (active) untrack(follow) })
   // The same verses from the Bible that is chosen now.
   async function fresh(list: Verse[]) {
     const name = (v: Verse) => books.find(([n]) => n === v.book)![1][0]

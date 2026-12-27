@@ -950,12 +950,10 @@
             <button aria-pressed={side === 'bible'} onclick={() => (side = 'bible')} title="Ctrl+B">Bible</button>
             <button aria-pressed={side === 'find'} onclick={() => (side = 'find')}>Find anything</button>
           </div>
-          <!-- Mounted anew when coming back from Prepare, so both use the Bible that was chosen last. -->
-          {#if !desk}
-            <div class="pane" id="bible" hidden={side !== 'bible' && view !== 'bible'}><ScriptureTab bind:this={bibleTab} wide={view === 'bible'} onsend={sendNext} onadd={(item) => add(item, partSeen?.id ?? null)} addTo={partSeen?.name ?? ''} onshow={show} onlive={goLive} up={versesUp} soon={versesNext} used={passages} /></div>
-            <div class="pane" hidden={side !== 'find' || view === 'bible'}><Find ready={readySeen} addTo={partSeen?.name ?? 'the service'} lately={shown.filter((i) => i.kind !== 'part')} saved={wordsSaved} look={(item, slide) => slideTheme(slide, themes, themeOf(item))} onshow={show} onlive={goLive}
-              onadd={(item) => add(item, partSeen?.id ?? null)} /></div>
-          {/if}
+          <!-- Never removed, so what was typed and found is still there after a visit to Prepare. -->
+          <div class="pane" id="bible" hidden={side !== 'bible' && view !== 'bible'}><ScriptureTab bind:this={bibleTab} active={!desk} wide={view === 'bible'} onsend={sendNext} onadd={(item) => add(item, partSeen?.id ?? null)} addTo={partSeen?.name ?? ''} onshow={show} onlive={goLive} up={versesUp} soon={versesNext} used={passages} /></div>
+          <div class="pane" hidden={side !== 'find' || view === 'bible'}><Find ready={readySeen} addTo={partSeen?.name ?? 'the service'} lately={shown.filter((i) => i.kind !== 'part')} saved={wordsSaved} look={(item, slide) => slideTheme(slide, themes, themeOf(item))} onshow={show} onlive={goLive}
+            onadd={(item) => add(item, partSeen?.id ?? null)} /></div>
         </aside>
       </div>
     </div>
@@ -1088,8 +1086,8 @@
         <header class="work-head"><button onclick={() => (work = 'home')}><Icon name="prev" />{partOpen?.name ?? 'Back'}</button><h1>{LIBRARY.find((l) => l.tab === tab)?.name ?? 'Sermons you listened to'}</h1></header>
         <div class="bench" class:alone={tab === 'sermons'}>
           <section class="library" aria-label="Library">
-            <!-- Hidden instead of removed so each keeps its search and typed text; the Bible is made anew, to use the one chosen last. -->
-            {#if desk}<div class="pane" id="scripture-tab" hidden={tab !== 'scripture'}><ScriptureTab onshow={show} onlive={(item) => add(item)} /></div>{/if}
+            <!-- Hidden instead of removed so each keeps its search and typed text. -->
+            <div class="pane" id="scripture-tab" hidden={tab !== 'scripture'}><ScriptureTab active={desk} onshow={show} onlive={(item) => add(item)} /></div>
             <div class="pane" hidden={tab !== 'song'}><WordsTab kind="song" saved={wordsSaved} editing={0} onshow={show} onlive={(item) => add(item)} onedit={(s) => edit('song', s)} /></div>
             <div class="pane" hidden={tab !== 'text'}><WordsTab kind="text" saved={wordsSaved} editing={0} onshow={show} onlive={(item) => add(item)} onedit={(s) => edit('text', s)} /></div>
             <div class="pane" hidden={tab !== 'design'}><SlidesTab saved={wordsSaved} editing={0} onshow={show} onlive={(item) => add(item)} onedit={design} /></div>
