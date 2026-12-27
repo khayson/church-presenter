@@ -164,15 +164,16 @@ pub fn parse_loosely(input: &str) -> Option<Vec<Reference>> {
     parse(&format!("{} {}", BOOKS[book as usize - 1], words[numbers..].join(" ")))
 }
 
-/// The book whose name is spelt nearly like this: "mathew", "pslams".
+/// The book whose name is spelt nearly like this: "mathew", "pslams", "filipians".
 pub fn nearest_book(name: &str) -> Option<u8> {
-    let name = normalize(name);
+    let by_sound = |n: &str| n.replace("ph", "f"); // written as it is heard, "f" is no mistake
+    let name = by_sound(&normalize(name));
     let length = name.chars().count();
     let allowed = if length < 6 { 1 } else { 2 };
     // Also against the start of the name, for "pslam" and "corinth". Whole names win, because min_by_key takes the first of equals.
     let starts = |n: &str| n.chars().take(length).collect::<String>();
     let near = |n: &str| if length < 4 { distance(&name, n) } else { distance(&name, n).min(distance(&name, &starts(n))) };
-    let (book, _) = NAMES.iter().map(|(n, book)| (book, near(n))).filter(|(_, d)| *d <= allowed).min_by_key(|(_, d)| *d)?;
+    let (book, _) = NAMES.iter().map(|(n, book)| (book, near(&by_sound(n)))).filter(|(_, d)| *d <= allowed).min_by_key(|(_, d)| *d)?;
     Some(*book)
 }
 
@@ -340,6 +341,12 @@ mod tests {
         assert_eq!(parse_loosely("jhon 3:16"), Some(vec![one(43, 3, Some(16), None)]));
         assert_eq!(parse_loosely("1john 4 8"), Some(vec![one(62, 4, Some(8), None)]));
         assert_eq!(parse_loosely("1 jhon 4:8"), Some(vec![one(62, 4, Some(8), None)]));
+        for (typed, book) in [("filipians", 50), ("fillipians", 50), ("phillipians", 50), ("philipians", 50), ("filipian", 50), ("efesians", 49),
+                              ("ephesian", 49), ("filemon", 57), ("zefaniah", 36), ("zephania", 36), ("mathew", 40), ("revalation", 66),
+                              ("jenesis", 1), ("izaiah", 23), ("galations", 48), ("collosians", 51), ("thesalonians", 52)] {
+            let typed = if book == 52 { format!("1 {typed}") } else { typed.to_string() };
+            assert_eq!(parse_loosely(&format!("{typed} 1 3")), Some(vec![one(book, 1, Some(3), None)]), "{typed}");
+        }
         assert_eq!(parse_loosely("pslam 23"), Some(vec![one(19, 23, None, None)]));
         assert_eq!(parse_loosely("psalm 23 verse 1 to 3"), Some(vec![one(19, 23, Some(1), Some((23, 3)))]));
         for s in ["love is patient", "god so loved", "shepherd", "table 5", "3:16", ""] {
