@@ -124,7 +124,7 @@ impl Bible {
         let mut found = rows.collect::<rusqlite::Result<Vec<_>>>()?;
         // The words in this order first. Sorting keeps the best matches in front among equals.
         let asked = words(query);
-        found.sort_by_key(|v| std::cmp::Reverse(longest_run(&asked, &words(&v.text))));
+        found.sort_by_key(|v| std::cmp::Reverse(longest_run(&asked, &words(&v.text)).len()));
         Ok(found)
     }
 
@@ -164,7 +164,7 @@ impl Bible {
             let text = words(&v.text);
             meant.iter().filter(|ways| ways.iter().any(|w| text.iter().any(|t| t.starts_with(w.as_str())))).count()
         };
-        let mut counted: Vec<(usize, usize, Verse)> = found.into_iter().map(|v| (count(&v), longest_run(&asked, &words(&v.text)), v)).collect();
+        let mut counted: Vec<(usize, usize, Verse)> = found.into_iter().map(|v| (count(&v), longest_run(&asked, &words(&v.text)).len(), v)).collect();
         let best = counted.iter().map(|(n, _, _)| *n).max().unwrap_or(0);
         if best * 2 < asked.len() {
             return Ok(Vec::new());
@@ -174,8 +174,8 @@ impl Bible {
         Ok(counted.into_iter().map(|(_, _, v)| v).take(limit).collect())
     }
 
-    /// The verse somebody is quoting: at least six words in a row are the same.
-    pub fn quoted(&self, text: &str) -> rusqlite::Result<Option<Verse>> {
+    /// The verse somebody is quoting, and how many words in a row are the same: at least six.
+    pub fn quoted(&self, text: &str) -> rusqlite::Result<Option<(Verse, usize)>> {
         let said = words(text);
         // Short words are in almost every verse, so they only slow the search down.
         let mut telling: Vec<String> = said.iter().filter(|w| w.len() > 3).map(|w| format!("\"{w}\"")).collect();
@@ -189,30 +189,53 @@ impl Bible {
              WHERE verses_fts MATCH ?1 ORDER BY rank LIMIT 40"
         ))?;
         let found = stmt.query_map([telling.join(" OR ")], |row| self.to_verse(row))?.collect::<rusqlite::Result<Vec<_>>>()?;
-        let runs: Vec<usize> = found.iter().map(|v| longest_run(&said, &words(&v.text))).collect();
+        let runs: Vec<usize> = found.iter().map(|v| longest_run(&said, &words(&v.text)).len()).collect();
         let best = runs.iter().copied().max().unwrap_or(0);
         // A run that many verses share is a stock phrase ("and it came to pass in those days"), not a quotation.
         if best < 6 || runs.iter().filter(|r| **r == best).count() > 3 {
             return Ok(None);
         }
-        Ok(found.into_iter().zip(runs).find(|(_, run)| *run == best).map(|(verse, _)| verse))
+        Ok(found.into_iter().zip(runs).find(|(_, run)| *run == best))
     }
+}
+
+/// The verse that is being read aloud from the chapter that is open, and how many words in a row are the same. `now` is the verse
+/// read last. Only one chapter is looked at, so fewer words are enough than in `quoted`, and half misheard reading is still followed.
+/// All English Bibles are tried: the preacher may read from another one than the church sees.
+pub fn read_along(bibles: &[Bible], text: &str, (book, chapter, now): (u8, u32, u32)) -> rusqlite::Result<Option<(u32, usize)>> {
+    let said = words(text);
+    let mut found = Vec::new();
+    for bible in bibles.iter().filter(|b| b.language == 0) {
+        for v in bible.passage(&Reference { book, chapter, verse: None, end: None })? {
+            let theirs = words(&v.text);
+            let run = longest_run(&said, &theirs);
+            let has = |letters: usize| run.iter().any(|w| w.len() >= letters);
+            // "and he said to them" is in almost every chapter, so one of the words must be a telling one.
+            if run.len() >= 5 && has(5) || run.len() == 4 && has(7) {
+                found.push((v.verse, run.len()));
+            }
+        }
+    }
+    // The same words are often in several verses of a chapter. People read forwards, so then it is the nearest one ahead.
+    Ok(found.into_iter().min_by_key(|(verse, run)| (std::cmp::Reverse(*run), *verse < now, verse.abs_diff(now))))
 }
 
 fn words(text: &str) -> Vec<String> {
     plain_letters(text).to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(String::from).collect()
 }
 
-/// The most words in a row that both have.
-fn longest_run(a: &[String], b: &[String]) -> usize {
-    let mut best = 0;
+/// The most words in a row that both have. 'a: what comes back is a piece of `a`.
+fn longest_run<'a>(a: &'a [String], b: &[String]) -> &'a [String] {
+    let mut best: &[String] = &[];
     let mut before = vec![0; b.len() + 1]; // before[j + 1] = length of the run that ends at the previous word of a and b[j]
-    for x in a {
+    for (i, x) in a.iter().enumerate() {
         let mut now = vec![0; b.len() + 1];
         for (j, y) in b.iter().enumerate() {
             if x == y {
                 now[j + 1] = before[j] + 1;
-                best = best.max(now[j + 1]);
+                if now[j + 1] > best.len() {
+                    best = &a[i + 1 - now[j + 1]..=i];
+                }
             }
         }
         before = now;
@@ -324,12 +347,29 @@ mod tests {
     #[test]
     fn recognises_a_quotation() {
         let b = test_bible();
-        let quoted = |text: &str| b.quoted(text).unwrap().map(|v| refs(&[v])[0].clone());
+        let quoted = |text: &str| b.quoted(text).unwrap().map(|(v, _)| refs(&[v])[0].clone());
         // Another translation's ending doesn't matter.
         assert_eq!(quoted("You know it: for God so loved the world, that he gave his one and only Son").as_deref(), Some("John 3:16"));
         assert_eq!(quoted("The world needs God and his Son"), None);
         assert_eq!(quoted("\"God AND ("), None);
         assert_eq!(quoted(""), None);
+    }
+
+    #[test]
+    fn follows_a_chapter_that_is_read_aloud() {
+        let bibles = [test_bible()];
+        let along = |text: &str, now: u32| read_along(&bibles, text, (43, 3, now)).unwrap().map(|(verse, _)| verse);
+        assert_eq!(along("Alright. So whosoever believeth in him, my gosh", 1), Some(15)); // too few words for a quotation
+        assert_eq!(along("He that believeth on him is a dog", 16), Some(18));
+        assert_eq!(along("into the world to a condiment", 1), None); // four short words
+        assert_eq!(along("so he that believeth on the way", 1), Some(18)); // four, one of them telling
+        assert_eq!(along("Though I speak with the tongues of men", 1), None); // another chapter
+        assert_eq!(along("", 1), None);
+        // The same words in two verses: the one that is being read or comes next, not one that was read before.
+        bibles[0].conn.execute("INSERT INTO verses VALUES (43, 3, 36, 'He that believeth on him hath life.')", []).unwrap();
+        assert_eq!(along("he that believeth on him", 16), Some(18));
+        assert_eq!(along("he that believeth on him", 18), Some(18));
+        assert_eq!(along("he that believeth on him", 20), Some(36));
     }
 
     #[test]

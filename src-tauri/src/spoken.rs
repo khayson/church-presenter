@@ -21,7 +21,8 @@ const TENS: [&str; 8] = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy
 #[derive(Clone, Copy, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Place {
     named: Option<u8>,       // the book last mentioned, for "chapter 8"
-    open: Option<(u8, u32)>, // the book and chapter last opened, for "verse 28"
+    pub open: Option<(u8, u32)>, // the book and chapter last opened, for "verse 28"
+    pub reading: Option<(u8, u32, u32)>, // the verse last named or read aloud, to follow the reading from there
 }
 
 #[derive(Debug, PartialEq)]
@@ -62,7 +63,7 @@ pub fn references(text: &str, place: &mut Place) -> Vec<Reference> {
             }
         }
         if let Some(r) = reference {
-            *place = Place { named: Some(r.book), open: Some((r.book, r.chapter)) };
+            *place = Place { named: Some(r.book), open: Some((r.book, r.chapter)), reading: Some((r.book, r.chapter, r.verse.unwrap_or(1))) };
             found.push(r);
         }
         i += used;

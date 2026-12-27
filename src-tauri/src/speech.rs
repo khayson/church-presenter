@@ -131,7 +131,31 @@ fn only_speech(text: &str) -> String {
             _ => {}
         }
     }
-    without_loop(&spoken.split_whitespace().collect::<Vec<_>>().join(" "))
+    said_once(&without_loop(&spoken.split_whitespace().collect::<Vec<_>>().join(" ")))
+}
+
+/// Six times the same three words or more is the engine stumbling, or a chant: "How can I see you? How can I see you?" stays once.
+fn said_once(text: &str) -> String {
+    const TIMES: usize = 6;
+    let mut words: Vec<&str> = text.split(' ').collect();
+    let plain = |w: &str| w.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase();
+    let mut at = 0;
+    while at < words.len() {
+        for step in 3..=(words.len() - at) / TIMES {
+            let mut end = at + step;
+            while end < words.len() && plain(words[end]) == plain(words[end - step]) {
+                end += 1;
+            }
+            // "Hallelujah" said twenty times is one word, not a sentence.
+            let one_word = words[at..at + step].iter().all(|w| plain(w) == plain(words[at]));
+            if end - at >= TIMES * step && !one_word {
+                words.drain(at + step..end);
+                break;
+            }
+        }
+        at += 1;
+    }
+    words.join(" ")
 }
 
 /// With words it can't make out (or Twi), the engine sometimes says the same thing over and over until it is full.
@@ -177,6 +201,13 @@ mod tests {
                      "He is worthy, he is worthy, he is worthy, he is worthy, he is worthy to be praised. Yakobo ɛyɛ, ɛyɛ, ɛyɛ."] {
             assert_eq!(only_speech(real), real);
         }
+    }
+
+    #[test]
+    fn keeps_a_sentence_that_was_stumbled_over_once() {
+        let stumbled = format!("He was angry. {}The local church.", "How can I see you? ".repeat(8)); // from a real service
+        assert_eq!(only_speech(&stumbled), "He was angry. How can I see you? The local church.");
+        assert_eq!(only_speech(&"Hallelujah! ".repeat(14)), "Hallelujah! ".repeat(14).trim());
     }
 
     #[test]

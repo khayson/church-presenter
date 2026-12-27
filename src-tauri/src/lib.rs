@@ -10,7 +10,7 @@ mod songs;
 mod speech;
 mod spoken;
 
-use bible::{add_second, Bible, Verse};
+use bible::{add_second, read_along, Bible, Verse};
 use serde::{Deserialize, Serialize};
 use sermons::{Line, Sermon, Sermons};
 use songs::{Song, Songs};
@@ -392,17 +392,34 @@ fn detect(bible: String, second: Option<String>, text: String, mut place: Place,
             heard.push(Heard { verses, quoted: false, whole: r.verse.is_none() }); // otherwise there is no such verse: misheard
         }
     }
-    // A quotation doesn't move `place`: after quoting a psalm, "verse 17" still means the open chapter.
-    // The engine listens in English, so quotations are looked for in the English Bible.
-    if let Some(verse) = bibles[0].quoted(&text).map_err(|e| e.to_string())? {
-        let same = |v: &Verse| (v.book, v.chapter, v.verse) == (verse.book, verse.chapter, verse.verse);
+    // Read aloud from the chapter they are in, or from the open one again after a verse from elsewhere.
+    let mut along = None;
+    for at in [place.reading, place.open.map(|(book, chapter)| (book, chapter, 1))].into_iter().flatten() {
+        if along.is_none() {
+            along = read_along(&bibles, &text, at).map_err(|e| e.to_string())?.map(|(verse, run)| ((at.0, at.1, verse), run));
+        }
+    }
+    // Or quoted from anywhere. The engine listens in English, so that is looked for in the English Bible.
+    let quoted = bibles[0].quoted(&text).map_err(|e| e.to_string())?.map(|(v, run)| ((v.book, v.chapter, v.verse), run));
+    // max_by_key takes the last of equals: the chapter they are in.
+    if let Some((at, _)) = [quoted, along].into_iter().flatten().max_by_key(|(_, run)| *run) {
+        // `open` stays: after quoting a psalm, "verse 17" still means the open chapter.
+        place.reading = Some(at);
+        let r = reference::Reference { book: at.0, chapter: at.1, verse: Some(at.2), end: None };
+        let same = |v: &Verse| (v.book, v.chapter, v.verse) == at;
         if !heard.iter().any(|h| h.verses.iter().any(same)) {
-            let r = reference::Reference { book: verse.book, chapter: verse.chapter, verse: Some(verse.verse), end: None };
             let mut verses = chosen.passage(&r).map_err(|e| e.to_string())?;
             if verses.is_empty() {
-                verses.push(verse); // the Twi Bibles join a few verses; then English is better than nothing
+                // The Twi Bibles join a few verses; then English is better than nothing.
+                for bible in bibles.iter() {
+                    if verses.is_empty() {
+                        verses = bible.passage(&r).map_err(|e| e.to_string())?;
+                    }
+                }
             }
-            heard.push(Heard { verses, quoted: true, whole: false });
+            if !verses.is_empty() {
+                heard.push(Heard { verses, quoted: true, whole: false });
+            }
         }
     }
     for h in &mut heard {
