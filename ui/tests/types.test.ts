@@ -1,7 +1,7 @@
 // Run with `npm test` (Node runs TypeScript directly).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { blocks, nameSlide, setLook, themeFor, splitSlides, songItem, textItem, mediaItem, isVideo, scriptureItem, selectionItem, versesTitle, fit, placement } from '../src/types.ts'
+import { blocks, nameSlide, setLook, themeFor, splitSlides, songItem, textItem, mediaItem, isVideo, scriptureItem, selectionItem, versesTitle, fit, placement, screensChanged } from '../src/types.ts'
 
 const words = (title: string, lyrics: string, id = 0) => ({ id, title, lyrics, theme: null })
 
@@ -137,7 +137,7 @@ test('text size: short text gets the maximum, more lines or letters get less', (
 })
 
 test('outputs go to spare screens and never cover the operator', () => {
-  const screen = (name: string, operator = false) => ({ name, width: 1920, height: 1080, operator })
+  const screen = (name: string, operator = false) => ({ name, x: 0, y: 0, width: 1920, height: 1080, operator })
   const desk = screen('A', true)
   assert.deepEqual(placement({}, [desk]), { live: 'off', stage: 'off' })
   assert.deepEqual(placement({}, [desk, screen('B')]), { live: 'B', stage: 'off' })
@@ -146,4 +146,7 @@ test('outputs go to spare screens and never cover the operator', () => {
   assert.deepEqual(placement({ stage: 'B' }, [desk, screen('B'), screen('C')]), { live: 'C', stage: 'B' })
   assert.deepEqual(placement({ live: 'C', stage: 'window' }, [desk, screen('B')]), { live: 'B', stage: 'window' }, 'C was unplugged')
   assert.deepEqual(placement({ live: 'A' }, [desk]), { live: 'off', stage: 'off' }, 'never the operator screen')
+  assert.equal(screensChanged([desk], [desk, screen('B')]), true, 'plugged in')
+  assert.equal(screensChanged([desk], [{ ...desk, width: 1 }]), true)
+  assert.equal(screensChanged([desk], [{ ...desk, operator: false }]), false, 'the desk was moved to another screen')
 })

@@ -201,7 +201,7 @@ export function fit(text: string, max = 6, w = 92, h = 45): number {
 }
 
 // Where each output window goes: 'off', 'window', or a screen's name.
-export type ScreenInfo = { name: string; width: number; height: number; operator: boolean }
+export type ScreenInfo = { name: string; x: number; y: number; width: number; height: number; operator: boolean }
 export type Placement = { live: string; stage: string }
 
 // Keeps the saved choice while that screen is still connected. Otherwise the projector gets the first spare screen and the
@@ -211,4 +211,10 @@ export function placement(saved: Partial<Placement>, screens: ScreenInfo[]): Pla
   const usable = (to?: string) => (to === 'off' || to === 'window' || spare.includes(to!) ? to : undefined)
   const live = usable(saved.live) ?? spare.find((s) => s !== usable(saved.stage)) ?? 'off'
   return { live, stage: usable(saved.stage) ?? spare.find((s) => s !== live) ?? 'off' }
+}
+
+// True when a screen came, went, or got another place or size. Moving the operator window to another screen doesn't count.
+export function screensChanged(before: ScreenInfo[], now: ScreenInfo[]): boolean {
+  const key = (all: ScreenInfo[]) => all.map((s) => `${s.name} ${s.x} ${s.y} ${s.width} ${s.height}`).join()
+  return key(before) !== key(now)
 }

@@ -27,7 +27,7 @@
   import { load, save } from './store'
   import { larger, CELER, DEFAULT_FOR, STARTERS, themeWith, withPhotoThemes, type ThemeFor } from './themes'
   import {
-    fileName, isVideo, placement, setLook, themeFor as slideTheme, verseSlide, writtenItem,
+    fileName, isVideo, placement, screensChanged, setLook, themeFor as slideTheme, verseSlide, writtenItem,
     bibleNames, fit, type Item, type Output, type Placement, type ScreenInfo, type Slide, type Song, type Theme, type Verse, type Written,
   } from './types'
 
@@ -146,13 +146,38 @@
     }
   }
   invoke<{ id: string; name: string }[]>('bibles').then((all) => { for (const b of all) bibleNames[b.id] = b.name })
-  const findScreens = async () => (screens = await invoke<ScreenInfo[]>('screens'))
 
-  findScreens().then(async () => {
-    const at = placement(chosen, screens)
-    await place('live', at.live)
-    await place('stage', at.stage)
-  })
+  // Every two seconds, so a projector plugged in during the service works by itself, and one that is unplugged never leaves
+  // the slides over the desk. An output that stays where it is, is left alone.
+  let told = false
+  let lastLook: ScreenInfo[] = [] // the last look
+  async function watchScreens() {
+    try {
+      await invoke('separate_screens')
+      told = false
+    } catch (e) {
+      if (!told) problem(e)
+      told = true
+    }
+    let steady = false
+    try {
+      const now = await invoke<ScreenInfo[]>('screens')
+      // While Windows rearranges the screens it gives half-finished answers, so two looks must agree.
+      steady = !screensChanged(lastLook, now)
+      lastLook = now
+      const before = screens
+      if (steady && JSON.stringify(now) !== JSON.stringify(before)) screens = now
+      if (steady && screensChanged(before, now)) {
+        const at = placement(chosen, now)
+        for (const output of ['live', 'stage'] as const) {
+          const screen = (all: ScreenInfo[]) => all.filter((s) => s.name === at[output])
+          if (at[output] !== placed[output] || screensChanged(screen(before), screen(now))) await place(output, at[output])
+        }
+      }
+    } catch { /* Windows is still changing the screens: the next look finds them */ }
+    setTimeout(watchScreens, steady ? 2000 : 500)
+  }
+  watchScreens()
   // The operator closed an output window with its own close button.
   listen<keyof Placement>('output-closed', (e) => (placed[e.payload] = 'off'))
 
@@ -813,7 +838,7 @@
       <button disabled={!live && !black && !logoOn} aria-label="Clear" onclick={clear} title="Take everything off the screen (Esc)">Clear<kbd>C</kbd></button>
       <button popovertarget="more" class:marked={logoOn || !!alert}>More</button>
     </div>
-    <div id="more" class="popover" popover ontoggle={(e) => { if (e.newState === 'open') findScreens() }}>
+    <div id="more" class="popover" popover>
       <div class="buttons start">
         <button aria-pressed={logoOn} onclick={toggleLogo}><Icon name="logo" />{logoOn ? 'Hide the logo' : logo ? 'Show the logo' : 'Choose a logo'}<kbd>L</kbd></button>
         <button onclick={() => designer.showModal()}><Icon name="themes" />Themes</button>
@@ -829,7 +854,7 @@
       </form>
       {@render placePicker('live', 'Projector')}
       {@render placePicker('stage', 'Stage screen, for the preacher and singers')}
-      {#if screens.length < 2}<p class="muted">No second screen is connected. Plug in the projector, then open this again.</p>{/if}
+      {#if screens.length < 2}<p class="muted">No second screen is connected. Plug in the projector and it appears here.</p>{/if}
     </div>
     <WindowButtons showing={showing ? (logoOn ? 'the logo' : liveTitle) : ''} />
   </header>

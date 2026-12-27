@@ -1,4 +1,5 @@
 mod bible;
+mod display;
 mod easyworship;
 mod hymns;
 mod reference;
@@ -194,6 +195,8 @@ fn get_output(state: State<AppState>) -> Output {
 #[derive(Serialize)]
 struct Screen {
     name: String,
+    x: i32,
+    y: i32,
     width: u32,
     height: u32,
     operator: bool, // the operator window is on this one, so an output must not cover it
@@ -206,10 +209,18 @@ fn screens(app: AppHandle) -> Result<Vec<Screen>, String> {
     let monitors = app.available_monitors().map_err(|e| e.to_string())?;
     Ok(monitors.iter().map(|m| Screen {
         name: m.name().cloned().unwrap_or_default(),
+        x: m.position().x,
+        y: m.position().y,
         width: m.size().width,
         height: m.size().height,
         operator: Some(*m.position()) == operator,
     }).collect())
+}
+
+/// Makes the projector a screen of its own, instead of a copy of the operator's. (async) = not on the window's thread, as Windows takes a second or two.
+#[tauri::command(async)]
+fn separate_screens() -> Result<(), String> {
+    display::separate()
 }
 
 /// Puts an output ("live" or "stage") on a screen, by its name from screens(). "window" = an ordinary window, "off" = hidden.
@@ -226,14 +237,21 @@ fn place_output(output: String, to: String, app: AppHandle) -> Result<(), String
             return Ok(true);
         }
         window.set_fullscreen(false)?;
-        if to != "window" {
-            let Some(monitor) = app.available_monitors()?.into_iter().find(|m| m.name() == Some(&to)) else {
-                return Ok(false);
-            };
-            window.set_position(*monitor.position())?;
-            window.set_fullscreen(true)?;
+        if to == "window" {
+            window.show()?;
+            return Ok(true);
         }
+        let Some(monitor) = app.available_monitors()?.into_iter().find(|m| m.name() == Some(&to)) else {
+            return Ok(false);
+        };
+        // The screen is named here: moving the window first and then filling "its" screen can fill the operator's,
+        // because Windows has not moved it yet.
+        window.set_fullscreen_on_monitor(monitor.position().cast::<f64>())?;
         window.show()?;
+        // When the projector became a screen of its own after Celer opened, Windows 11 pulls the window back to the
+        // operator's screen the first time it is shown. So it is told again; otherwise this changes nothing.
+        window.set_position(*monitor.position())?;
+        window.set_size(*monitor.size())?;
         Ok(true)
     };
     match place() {
@@ -534,7 +552,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            search, bibles, books, adjacent, set_output, get_output, screens, place_output, write_text, read_schedule,
+            search, bibles, books, adjacent, set_output, get_output, screens, separate_screens, place_output, write_text, read_schedule,
             list_songs, save_song, delete_song, import_easyworship, add_hymns, start_speech, stop_speech, transcribe, detect,
             add_line, list_sermons, sermon_lines, rename_sermon, correct_sermon, delete_sermon, usb_drive,
             start_notes, keep_settings, kept_settings
