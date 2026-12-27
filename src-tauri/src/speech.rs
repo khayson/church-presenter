@@ -131,7 +131,29 @@ fn only_speech(text: &str) -> String {
             _ => {}
         }
     }
-    spoken.split_whitespace().collect::<Vec<_>>().join(" ")
+    without_loop(&spoken.split_whitespace().collect::<Vec<_>>().join(" "))
+}
+
+/// With words it can't make out (or Twi), the engine sometimes says the same thing over and over until it is full.
+/// Asked again it loops again or makes something up, so what repeats is dropped and only the words before it stay.
+fn without_loop(text: &str) -> String {
+    // More than anybody can say in the ten seconds of a phrase, so "Hallelujah, hallelujah, hallelujah" is never touched.
+    const TOO_LONG: usize = 200;
+    let letters: Vec<char> = text.chars().collect();
+    // Is every letter the same as the one `step` places further on? Then the text repeats itself after `step` letters.
+    for step in 1..=100 {
+        let mut same = 0;
+        for i in 0..letters.len().saturating_sub(step) {
+            same = if letters[i] == letters[i + step] { same + 1 } else { 0 };
+            if same + step >= TOO_LONG && same >= 2 * step {
+                let start = i + 1 - same;
+                // The loop can begin in the middle of a word; that half word goes too.
+                let end = (0..=start).rev().find(|&at| letters[at] == ' ').unwrap_or(0);
+                return letters[..end].iter().collect();
+            }
+        }
+    }
+    text.to_string()
 }
 
 #[cfg(test)]
@@ -142,6 +164,19 @@ mod tests {
     fn keeps_only_what_was_said() {
         assert_eq!(only_speech(" [MUSIC]\n"), "");
         assert_eq!(only_speech(" Praise the Lord.\n (applause) Amen.\n"), "Praise the Lord. Amen.");
+    }
+
+    #[test]
+    fn drops_what_the_engine_repeats_without_end() {
+        let stuck = "\"The following is the following: ".repeat(31); // what a church really got
+        assert_eq!(only_speech(&stuck), "");
+        assert_eq!(only_speech(&format!("James 1 verse 3. {stuck}")), "James 1 verse 3.");
+        assert_eq!(only_speech(&format!("Onyekyo khan{}", "ye".repeat(200))), "Onyekyo");
+        assert_eq!(only_speech(&format!("I will read the {}", "book of the ".repeat(70))), "I will read");
+        for real in ["Hallelujah, hallelujah, hallelujah, hallelujah, hallelujah, hallelujah. Holy, holy, holy is the Lord. Amen, amen, amen.",
+                     "He is worthy, he is worthy, he is worthy, he is worthy, he is worthy to be praised. Yakobo ɛyɛ, ɛyɛ, ɛyɛ."] {
+            assert_eq!(only_speech(real), real);
+        }
     }
 
     #[test]
