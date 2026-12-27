@@ -2,7 +2,7 @@
   import { invoke } from '@tauri-apps/api/core'
   import { onDestroy } from 'svelte'
   import Icon from './Icon.svelte'
-  import { Auto, BLOCK, loudness, openMicrophone, Phrases, wav } from './listen'
+  import { Auto, BLOCK, loudness, openMicrophone, paragraphs, Phrases, wav } from './listen'
   import { load, save } from './store'
   import { scriptureItem, type Item, type Verse } from './types'
 
@@ -19,7 +19,8 @@
   let status: 'off' | 'starting' | 'on' = $state('off')
   let error = $state('')
   let behind = $state(false)
-  let level = $state(0)
+  const quiet: number[] = Array(14).fill(0)
+  let wave = $state.raw(quiet) // how loud the last moments were, the newest last
   let lines: { text: string; heard: Passage[] }[] = $state.raw([]) // each verse where it was said
   let saying = $state('') // the phrase being spoken now; its words can still change
   let sayingHeard: Passage[] = $state.raw([])
@@ -40,7 +41,7 @@
 
   let sinceLook = 0 // blocks since the engine last looked at the unfinished phrase
   function listen(block: Float32Array) {
-    level = loudness(block)
+    wave = [...wave.slice(1), Math.min(1, Math.sqrt(loudness(block) * 4))] // the root, so ordinary speech is seen too
     const phrase = phrases.push(block)
     sinceLook++
     if (phrase) return hear(phrase, true)
@@ -121,7 +122,7 @@
     close = null
     if (status !== 'off') stopped = invoke('stop_speech')
     status = 'off'
-    level = 0
+    wave = quiet
     if (saying) { // stopped in the middle of a phrase
       lines = [...lines, { text: saying, heard: sayingHeard }].slice(-300)
       keep(saying, sayingHeard)
@@ -139,50 +140,56 @@
     start()
   }
 
-  // Keeps the newest words in view, unless the operator scrolled up to read.
-  // text is only there to run it again when the words change.
-  const newest = (text: string) => (node: HTMLElement) => {
-    const box = node.closest('.scroll')!
-    if (box.scrollHeight - box.scrollTop - box.clientHeight < 160) node.scrollIntoView({ block: 'nearest' })
-  }
+  // Follows the preacher, unless the operator scrolled up to read. Scrolling back to the end follows again.
+  let box: HTMLElement
+  let following = true
+  $effect(() => {
+    void [lines, saying, sayingHeard]
+    if (following) box.scrollTop = box.scrollHeight
+  })
 </script>
 
 {#snippet verse(h: Passage)}
   <button class="heard" class:next={isNext(h.item)} class:onair={isLive(h.item)} onclick={() => onshow(h.item, 0)} ondblclick={() => onlive(h.item, 0)}
           title="Click: it waits in Next. Double-click: the church sees it at once">
-    <span class="top"><strong>{h.title}</strong>{#if isLive(h.item)}<em>Live</em>{:else if isNext(h.item)}<em class="soon">Next</em>{:else}<span class="muted">Make next</span>{/if}</span>
+    <span class="top"><strong>{h.title}</strong>{#if isLive(h.item)}<em>Live</em>{:else if isNext(h.item)}<em class="soon">Next</em>{:else}<span class="make">Make next</span>{/if}</span>
     <span class="words">{(h.quoted ? 'Quoted: ' : '') + h.item.slides[0].text}</span>
   </button>
 {/snippet}
 
 <section class="listening" aria-labelledby="said-h">
-  <header><h2 id="said-h">Listening</h2><span class="muted" role="status">{status === 'on' ? 'On' : status === 'starting' ? 'Getting ready…' : 'Off'}</span>
-    <meter min="0" max="0.3" value={level} aria-label="Microphone level"></meter></header>
-  <div class="scroll said">
+  <header><h2 id="said-h">Listening</h2>
+    <span class="wave" class:on={status === 'on'} role="meter" aria-label="Microphone level" aria-valuemin="0" aria-valuemax="1" aria-valuenow={wave.at(-1)}>{#each wave as w}<i style:height="{4 + w * 18}px"></i>{/each}</span>
+    <span class="muted" role="status">{status === 'starting' ? 'Getting ready…' : ''}</span></header>
+  <div class="scroll said" bind:this={box} onscroll={() => (following = box.scrollHeight - box.scrollTop - box.clientHeight < 40)}>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     {#if behind}<p class="error" role="alert">This computer can't keep up, so some words were skipped.</p>{/if}
-    {#each lines as line}<p {@attach newest(line.text)}>{line.text}</p>{#each line.heard as h}{@render verse(h)}{/each}{/each}
-    {#if saying}<p {@attach newest(saying)}>{saying.replace(/[.,…]+$/, '')}…</p>{#each sayingHeard as h}{@render verse(h)}{/each}{/if}
+    {#each paragraphs(lines) as line}<p>{line.text}</p>{#each line.heard as h}{@render verse(h)}{/each}{/each}
+    {#if saying}<p>{saying.replace(/[.,…]+$/, '')}…</p>{#each sayingHeard as h}{@render verse(h)}{/each}{/if}
     {#if !lines.length && !saying && !error}
       <p class="muted">{status === 'on' ? 'Words appear here as they are spoken.' : 'Press Start when the sermon begins. The words appear here, and every verse the preacher names is found for you.'}</p>
     {/if}
   </div>
   <footer>
+    <div class="heard-how" role="group" aria-labelledby="how-h">
+      <span class="muted" id="how-h">When a verse is named</span>
+      <div class="switch">
+        <button aria-pressed={!automatic} onclick={() => (automatic = false)} title="A verse that is heard waits in Next until you send it">Wait in Next</button>
+        <button aria-pressed={automatic} onclick={() => (automatic = true)} title="Verses go on the screen as soon as they are heard">Show at once</button>
+      </div>
+    </div>
     {#if status === 'off'}
       <button class="primary" onclick={start}><Icon name="mic" />Start</button>
     {:else}
       <button onclick={() => stop()}>Stop</button>
     {/if}
-    <div class="languages" role="group" aria-label="Verses that are heard">
-      <span class="muted">Verses heard</span>
-      <button aria-pressed={!automatic} onclick={() => (automatic = false)} title="A verse that is heard waits in Next until you send it">Wait in Next</button>
-      <button aria-pressed={automatic} onclick={() => (automatic = true)} title="Verses go on the screen as soon as they are heard">Show at once</button>
-    </div>
     {#if microphones.length > 1}
-      <select value={microphones.some((m) => m.deviceId === microphone) ? microphone : microphones[0].deviceId} aria-label="Microphone"
-              disabled={status === 'starting'} onchange={(e) => change(e.currentTarget.value)}>
-        {#each microphones as m}<option value={m.deviceId}>{m.label}</option>{/each}
-      </select>
+      <!-- The list lies over the sign, unseen, so the sign opens it. -->
+      <span class="which-mic" title="Microphone: {microphones.find((m) => m.deviceId === microphone)?.label ?? microphones[0].label}"><Icon name="mic" /><Icon name="down" size={14} />
+        <select value={microphones.some((m) => m.deviceId === microphone) ? microphone : microphones[0].deviceId} aria-label="Microphone"
+                disabled={status === 'starting'} onchange={(e) => change(e.currentTarget.value)}>
+          {#each microphones as m}<option value={m.deviceId}>{m.label}</option>{/each}
+        </select></span>
     {/if}
   </footer>
 </section>

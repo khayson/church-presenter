@@ -49,6 +49,17 @@ function join(blocks: Float32Array[]): Float32Array {
   return all
 }
 
+// Short sentences read as one paragraph. A verse ends it, because it stands right under the words that named it.
+export function paragraphs<T>(lines: { text: string; heard: T[] }[]): { text: string; heard: T[] }[] {
+  const all: { text: string; heard: T[] }[] = []
+  for (const line of lines) {
+    const last = all.at(-1)
+    if (last && !last.heard.length && last.text.length < 140) all[all.length - 1] = { text: `${last.text} ${line.text}`, heard: line.heard }
+    else all.push(line)
+  }
+  return all
+}
+
 export type Found = { title: string; quoted: boolean; whole: boolean }
 
 // Automatic projection: decides which passage, if any, goes on the screen next.

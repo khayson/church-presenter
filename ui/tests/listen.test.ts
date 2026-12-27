@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Auto, BLOCK, Phrases, wav } from '../src/listen.ts'
+import { Auto, BLOCK, paragraphs, Phrases, wav } from '../src/listen.ts'
 
 const block = (level: number) => new Float32Array(BLOCK).fill(level)
 // Feeds one block per level and returns the length of each phrase, in blocks.
@@ -51,4 +51,11 @@ test('wav header', () => {
   assert.equal(String.fromCharCode(...file.slice(0, 4), ...file.slice(8, 16)), 'RIFFWAVEfmt ')
   assert.equal(view.getUint32(24, true), 16000)
   assert.deepEqual([44, 46, 48].map((at) => view.getInt16(at, true)), [0, 32767, -32767]) // too loud is clipped, not wrapped
+})
+
+test('short sentences read as one paragraph, and a verse stays right under its words', () => {
+  const line = (text: string, ...heard: string[]) => ({ text, heard })
+  assert.deepEqual(paragraphs([line('All things.'), line('Turn to John 3:16.', 'John 3:16'), line('Amen.')]),
+    [line('All things. Turn to John 3:16.', 'John 3:16'), line('Amen.')])
+  assert.equal(paragraphs([line('a'.repeat(150)), line('b')]).length, 2, 'not one endless paragraph')
 })

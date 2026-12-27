@@ -11,6 +11,8 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
+/* Thin and without the arrows of Windows. */
+::-webkit-scrollbar { width: 8px; height: 8px; } ::-webkit-scrollbar-thumb { border-radius: 4px; background: #3c3c42; } ::-webkit-scrollbar-thumb:hover { background: var(--edge); }
 body { margin: 0; overflow: hidden; }
 p { margin: 0; }
 ol, ul { list-style: none; margin: 0; padding: 0; }
@@ -357,7 +359,7 @@ svg.part * { pointer-events: none; } /* a click counts for the whole drawing */
 .buttons.start { justify-content: flex-start; }
 
 /* The order of service on the brush stroke. */
-.line { position: relative; height: 122px; overflow: auto hidden; scrollbar-width: thin; }
+.line { position: relative; height: 122px; overflow: auto hidden; }
 .line.none { display: flex; align-items: center; justify-content: center; gap: 16px; }
 .run { position: relative; height: 118px; }
 .run > svg path { fill: none; stroke-width: 9; stroke-linecap: round; }
@@ -394,7 +396,7 @@ svg.part * { pointer-events: none; } /* a click counts for the whole drawing */
 /* Live as large as the height allows, and Next beside it. */
 .pair { display: grid; align-items: end; gap: 28px; grid-template-columns: min(62cqw, calc((100cqh - 20rem) * 1.78)) minmax(0, 1fr); padding: 0 6px; }
 .pair .soon { max-width: 26rem; }
-.film { display: flex; gap: 16px; min-height: 0; padding: 7px 6px; overflow: auto hidden; scrollbar-width: thin; }
+.film { display: flex; gap: 16px; min-height: 0; padding: 7px 6px; overflow: auto hidden; }
 .film li { flex: 0 0 clamp(7rem, 17cqw, 11rem); }
 .film button { display: block; width: 100%; min-height: 0; padding: 0; background: none; text-align: left; }
 .film .screen { border-radius: 8px; outline: 2px solid transparent; outline-offset: 3px; }
@@ -462,21 +464,28 @@ svg.part * { pointer-events: none; } /* a click counts for the whole drawing */
 .pane:not(#bible) > .used { margin: 0 -14px -12px; }
 
 /* What the preacher says, and every verse where it was named. */
-.listening { min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 14px 20px 18px; }
-.listening header { display: flex; align-items: center; gap: 10px; padding-bottom: 10px; }
-.listening meter { flex: 1; min-width: 2rem; height: 8px; }
-.listening .said { font-size: 16px; line-height: 1.55; }
-.said p { margin-bottom: 10px; }
+.listening { min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 18px 22px 20px; }
+.listening header { display: flex; align-items: center; gap: 14px; min-height: 24px; padding-bottom: 12px; }
+.wave { display: flex; align-items: center; gap: 4px; height: 22px; overflow: hidden; } .wave i { width: 4px; border-radius: 2px; background: #47474d; } .wave.on i { background: #fff; }
+.listening .said { margin-right: -14px; padding: 0 14px 0 0; font-size: 18px; line-height: 1.55; }
+.listening:not(:hover) .said::-webkit-scrollbar-thumb { background: none; }
+.said p { margin-bottom: 14px; color: #8b8b91; }
 .said p:last-of-type:not(.muted) { color: var(--text); }
-.heard { display: block; width: 100%; margin: 0 0 12px; padding: 10px 13px; border: 2px solid transparent; border-radius: 13px; background: var(--row); text-align: left; white-space: normal; font-size: 14px; }
+.heard { display: block; width: 100%; margin: 0 0 16px; padding: 13px 15px 14px; border: 2px solid transparent; border-radius: 16px; background: var(--row); text-align: left; white-space: normal; font-size: 14px; }
 .heard .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.heard strong { font: 15px/1.4 'Archivo Black', sans-serif; }
-.heard .words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--muted); }
+.heard strong { font: 16px/1.4 'Archivo Black', sans-serif; }
+.heard .top { flex-wrap: wrap; margin-bottom: 6px; min-height: 28px; } .make { padding: 3px 11px; border-radius: 8px; background: #fff; color: #000; font-weight: 600; font-size: 13px; white-space: nowrap; }
+.heard .words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-size: 15px; line-height: 1.5; overflow: hidden; color: var(--muted); }
 .heard em { padding: 1px 6px; border-radius: 4px; background: var(--onair); color: #fff; font: 700 11px/1.5 'Inter Variable', sans-serif; text-transform: uppercase; }
 .heard em.soon { background: var(--next); color: #000; }
 .heard.next { border-color: var(--next); } .heard.onair { border-color: var(--onair); }
-.listening footer { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 12px; }
-.listening select { flex: 1 1 100%; min-width: 0; }
+.listening footer { display: flex; flex-wrap: wrap; gap: 14px 8px; padding-top: 16px; }
+.listening footer > button { flex: 1; min-height: 48px; border-radius: 13px; font-size: 15px; font-weight: 600; }
+.heard-how { flex: 1 1 100%; display: grid; gap: 7px; font-size: 13px; }
+.heard-how .switch { display: grid; grid-template-columns: 1fr 1fr; gap: 0; padding: 3px; border-radius: 13px; background: var(--row); }
+.heard-how .switch button { padding: 0 4px; border-radius: 10px; font-size: 13px; } .heard-how .switch button[aria-pressed='false'] { background: none; color: var(--muted); } .heard-how .switch button[aria-pressed='true'] { font-weight: 600; }
+.which-mic { position: relative; display: flex; align-items: center; gap: 3px; padding: 0 12px; border-radius: 13px; background: var(--raised); } .which-mic:hover { background: var(--hover); }
+.which-mic select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; } .which-mic:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
 
 /* Prepare. */
 .prepare { display: grid; min-height: 0; grid-template-columns: var(--order) 4px minmax(0, 1fr); border-top: 1px solid var(--line); }
@@ -526,9 +535,6 @@ button.lamp { border: 0; } button.lamp:hover:not(:disabled) { background: var(--
 .guide-box strong { color: #fff; font-weight: 600; } .guide-box button { margin-top: 10px; }
 .stop.more i::before { content: '+'; display: grid; place-items: center; width: 28px; height: 28px; background: var(--raised); color: #fff; font: 600 18px/1 'Inter Variable', sans-serif; }
 .stop.more:hover i::before { background: var(--hover); }
-.listening footer .languages { align-items: center; } .listening footer .languages .muted { flex-basis: 100%; font-size: 13px; }
-.listening footer .languages { flex-wrap: wrap; row-gap: 4px; } .listening footer .languages button { min-height: 34px; padding: 0 10px; }
-.listening footer .languages button:nth-of-type(1) { border-radius: 8px 0 0 8px; }
 .tip { font-size: 13px; }
 
 /* The Bible screen: the same page with the Bible large, and what is on the screen and next beside it. */
