@@ -100,7 +100,8 @@
 
   // Which screen each output is on. Only choices the operator made are saved; the rest follow the connected screens.
   let screens: ScreenInfo[] = $state.raw([])
-  let chosen: Partial<Placement> = load('placement', {})
+  // "In a window" lasts until Celer is closed: remembered, it would keep the slides off the projector next time.
+  let chosen: Partial<Placement> = Object.fromEntries(Object.entries(load<Partial<Placement>>('placement', {})).filter(([, to]) => to !== 'window'))
   let placed: Placement = $state({ live: 'off', stage: 'off' })
   let schedulePath: string | null = $state(load('schedulePath', null))
   let serviceName: string = $state(load('serviceName', nameOfFile(load<string | null>('schedulePath', null) ?? '')))

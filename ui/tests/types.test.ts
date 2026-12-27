@@ -146,6 +146,8 @@ test('outputs go to spare screens and never cover the operator', () => {
   assert.deepEqual(placement({ stage: 'B' }, [desk, screen('B'), screen('C')]), { live: 'C', stage: 'B' })
   assert.deepEqual(placement({ live: 'C', stage: 'window' }, [desk, screen('B')]), { live: 'B', stage: 'window' }, 'C was unplugged')
   assert.deepEqual(placement({ live: 'A' }, [desk]), { live: 'off', stage: 'off' }, 'never the operator screen')
+  assert.deepEqual(placement({ live: 'window' }, [desk]), { live: 'window', stage: 'off' }, 'trying things without a projector')
+  assert.deepEqual(placement({ live: 'window', stage: 'window' }, [desk, screen('B')]), { live: 'B', stage: 'window' }, 'the projector was plugged in')
   assert.equal(screensChanged([desk], [desk, screen('B')]), true, 'plugged in')
   assert.equal(screensChanged([desk], [{ ...desk, width: 1 }]), true)
   assert.equal(screensChanged([desk], [{ ...desk, operator: false }]), false, 'the desk was moved to another screen')

@@ -206,10 +206,12 @@ export type Placement = { live: string; stage: string }
 
 // Keeps the saved choice while that screen is still connected. Otherwise the projector gets the first spare screen and the
 // stage the second. The operator's own screen is never used: a full-screen output would cover the desk.
+// "In a window" is for trying things without a projector: as soon as there is one, the slides go there.
 export function placement(saved: Partial<Placement>, screens: ScreenInfo[]): Placement {
   const spare = screens.filter((s) => !s.operator).map((s) => s.name)
   const usable = (to?: string) => (to === 'off' || to === 'window' || spare.includes(to!) ? to : undefined)
-  const live = usable(saved.live) ?? spare.find((s) => s !== usable(saved.stage)) ?? 'off'
+  const free = spare.find((s) => s !== usable(saved.stage))
+  const live = (saved.live === 'window' && free) || (usable(saved.live) ?? free ?? 'off')
   return { live, stage: usable(saved.stage) ?? spare.find((s) => s !== live) ?? 'off' }
 }
 
