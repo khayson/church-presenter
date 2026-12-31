@@ -475,12 +475,13 @@ fn usb_drive() -> Option<String> {
     usb_data()?.to_str()?.get(..2).map(String::from)
 }
 
-/// Opens every Bible file in the folder, English first. A damaged one is left out and noted, so the others still work.
-fn open_bibles(folder: &Path, notes: &mut Vec<String>) -> Result<Vec<Bible>, String> {
+/// Opens every Bible file in the folder, and in `own`, where a church keeps those that may not be handed out; that folder need not
+/// exist. English first. A damaged one is left out and noted, so the others still work.
+fn open_bibles(folder: &Path, own: &Path, notes: &mut Vec<String>) -> Result<Vec<Bible>, String> {
     let entries = fs::read_dir(folder).map_err(|e| format!("cannot read {}: {e}", folder.display()))?;
     let mut bibles = Vec::new();
     // flatten skips entries that can't be read
-    for path in entries.flatten().map(|entry| entry.path()).filter(|p| p.extension().is_some_and(|e| e == "sqlite")) {
+    for path in entries.chain(fs::read_dir(own).into_iter().flatten()).flatten().map(|entry| entry.path()).filter(|p| p.extension().is_some_and(|e| e == "sqlite")) {
         match Bible::open(&path) {
             Ok(bible) => bibles.push(bible),
             Err(e) => notes.push(format!("One Bible can't be opened: {} ({e}). Install Celer again to get it back.", path.display())),
@@ -500,10 +501,10 @@ const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreen
 /// Opens the files and the windows.
 fn open_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let mut notes = Vec::new();
-    let bibles = open_bibles(&app.path().resolve("bibles", BaseDirectory::Resource)?, &mut notes)?;
     let usb = usb_data();
     // Songs, texts and transcripts. The browser part keeps the schedule, themes and settings in its own folder.
     let data = match &usb { Some(folder) => folder.clone(), None => app.path().app_data_dir()? };
+    let bibles = open_bibles(&app.path().resolve("bibles", BaseDirectory::Resource)?, &data.join("bibles"), &mut notes)?;
     let browser = match &usb { Some(folder) => folder.join("browser"), None => app.path().app_local_data_dir()? };
     fs::create_dir_all(&data).map_err(|e| format!("Celer can't use the folder {}: {e}", data.display()))?;
     let Some(lock) = safe::take(&data).map_err(|e| format!("Celer can't use the folder {}: {e}", data.display()))? else {

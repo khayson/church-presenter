@@ -17,7 +17,7 @@ The team is new to Rust: keep Rust simple and readable, no clever generics or ma
 - Target PC: Windows 11, NVIDIA RTX 3050 6 GB
 
 ## Design (learned from studying EasyWorship 7 and OBS)
-- Bibles: one SQLite file per translation: `meta(name, abbrev, lang, credit)` and `verses(book, chapter, verse, text)` + FTS5 full-text search. Built by `scripts/build_kjv.py`, `scripts/build_english.py` (BSB, WEB, ASV, YLT) and `scripts/build_twi.py` (not in git); the app opens every .sqlite in `src-tauri/bibles`
+- Bibles: one SQLite file per translation: `meta(name, abbrev, lang, credit)` and `verses(book, chapter, verse, text)` + FTS5 full-text search. Built by `scripts/build_kjv.py`, `scripts/build_english.py` (BSB, WEB, ASV, YLT) and `scripts/build_twi.py` (not in git); the app opens every .sqlite in `src-tauri/bibles`, and in `bibles` in the data folder: a church's own that may not be handed out, such as the NIV (`scripts/add_niv.py`)
 - Ship only public-domain Bibles (KJV, BSB, WEB, ASV, YLT). Others come in through an importer (USFM / OSIS / Zefania XML). Asante and Akuapem Twi are Biblica's open texts (CC BY-SA 4.0): keep the credit and don't change the text. Fante still needs Bible Society of Ghana permission.
 - Bible search (look_up in lib.rs) forgives spelling and loose references, and knows passages by name (topics.csv); notes and listening stay strict. Reference parser handles English, Twi (Asante, Akuapem) and Fante book names ("John 3:16", "Yohane 3:16")
 - Fonts must support ɛ and ɔ (Twi). Only add a font after checking it has ɛ ɔ Ɛ Ɔ; most don't (ui/src/themes.ts). Archivo gets them from scripts/build_twi_letters.py
